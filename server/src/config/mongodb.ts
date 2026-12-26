@@ -6,8 +6,13 @@ const MONGODB_URI =
 export const connectMongoDB = async (): Promise<void> => {
   try {
     mongoose.set("strictQuery", false);
-    await mongoose.connect(MONGODB_URI);
-    console.log("✅ MongoDB connected");
+    await mongoose.connect(MONGODB_URI, {
+      maxPoolSize: 20,
+      minPoolSize: 5,
+      serverSelectionTimeoutMS: 5000,
+      socketTimeoutMS: 45000,
+    });
+    console.log("✅ MongoDB connected (pool=20)");
   } catch (error) {
     console.error("❌ MongoDB connection failed:", error);
     process.exit(1);

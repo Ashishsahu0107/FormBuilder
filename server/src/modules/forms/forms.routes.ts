@@ -2,6 +2,10 @@ import { Router, Request, Response } from "express";
 import { z } from "zod";
 import { Form } from "@/models/Form.model";
 import { FormVersion } from "@/models/FormVersion.model";
+import { enforceFormLimit } from "@/utils/plan-limits";
+import { Submission } from "@/models/Submission.model";
+import { AuditLog } from "@/models/AuditLog.model";
+import { Notification } from "@/models/Notification.model";
 import { validate } from "@/middleware/validate.middleware";
 import { authenticate, AuthRequest } from "@/middleware/auth.middleware";
 import { sendSuccess, sendError, sendPaginated } from "@/utils/response";
@@ -30,6 +34,11 @@ router.post(
   validate(createFormSchema),
   async (req: AuthRequest, res: Response) => {
     try {
+      const limitCheck = await enforceFormLimit(req.user!.id);
+      if (!limitCheck.allowed) {
+        return sendError(res, limitCheck.message || "Plan form limit reached", 403);
+      }
+
       const { title, description, category } = req.body;
 
       // Generate unique slug
@@ -74,11 +83,32 @@ router.post(
       // Update form with current version
       await Form.findByIdAndUpdate(form.id, { currentVersionId: version.id });
 
+      await AuditLog.create({
+        userId: req.user!.id,
+        action: "FORM_CREATED",
+        resource: "FORM",
+        resourceId: form.id,
+        details: { title: form.title },
+      });
+
+      await Notification.create({
+        userId: req.user!.id,
+        title: "Form Created",
+        message: `"${form.title}" was created as a draft.`,
+        type: "info",
+        link: `/forms/${form.id}/builder`,
+      });
+
       const updatedForm = await Form.findById(form.id).populate(
         "currentVersionId",
       );
+      const formJson: any = updatedForm ? updatedForm.toJSON() : null;
+      if (formJson && typeof formJson.currentVersionId === "object") {
+        formJson.currentVersion = formJson.currentVersionId;
+        formJson.currentVersionId = formJson.currentVersion.id;
+      }
 
-      return sendSuccess(res, updatedForm, "Form created successfully", 201);
+      return sendSuccess(res, formJson, "Form created successfully", 201);
     } catch (error) {
       console.error("[POST /forms]", error);
       return sendError(res, "Failed to create form");
@@ -90,9 +120,15 @@ router.post(
 router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const page = parseInt(req.query.page as string) || 1;
-    const limit = parseInt(req.query.limit as string) || 10;
+    const limit = Math.min(parseInt(req.query.limit as string) || 10, 50);
     const status = req.query.status as string;
     const search = req.query.search as string;
+    const category = req.query.category as string;
+    const sortBy = (req.query.sortBy as string) || "updatedAt";
+    const sortOrder = req.query.sortOrder === "asc" ? 1 : -1;
+
+    const allowedSortFields = ["updatedAt", "createdAt", "title", "views"];
+    const sortField = allowedSortFields.includes(sortBy) ? sortBy : "updatedAt";
 
     const query: any = { deletedAt: null };
 
@@ -101,21 +137,48 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
       query.createdBy = req.user!.id;
     }
 
-    if (status) query.status = status;
+    if (status && status !== "ALL") {
+      if (status === "PUBLISHED") {
+        query.status = { $in: ["PUBLISHED", "ACTIVE"] };
+      } else {
+        query.status = status;
+      }
+    }
+    if (category) query.category = category;
     if (search) {
-      query.title = { $regex: search, $options: "i" };
+      query.$or = [
+        { title: { $regex: search, $options: "i" } },
+        { slug: { $regex: search, $options: "i" } },
+      ];
     }
 
     const forms = await Form.find(query)
-      .sort({ updatedAt: -1 })
+      .sort({ [sortField]: sortOrder })
       .skip((page - 1) * limit)
       .limit(limit)
       .populate("createdBy", "name email")
-      .populate("currentVersionId", "versionNumber status");
+      .populate("currentVersionId", "versionNumber status")
+      .lean();
+
+    const formIds = forms.map((f: any) => String(f._id));
+    const counts =
+      formIds.length > 0
+        ? await Submission.aggregate([
+            { $match: { formId: { $in: formIds } } },
+            { $group: { _id: "$formId", count: { $sum: 1 } } },
+          ])
+        : [];
+    const countMap = new Map(counts.map((c) => [c._id, c.count]));
+
+    const enrichedForms = forms.map((f: any) => ({
+      ...f,
+      id: String(f._id),
+      submissionCount: countMap.get(String(f._id)) || 0,
+    }));
 
     const total = await Form.countDocuments(query);
 
-    return sendPaginated(res, forms, total, page, limit);
+    return sendPaginated(res, enrichedForms, total, page, limit);
   } catch (error) {
     console.error("[GET /forms]", error);
     return sendError(res, "Failed to fetch forms");
@@ -137,10 +200,16 @@ router.get("/:id", authenticate, async (req: AuthRequest, res: Response) => {
       req.user!.role !== "SUPER_ADMIN" &&
       ((form.createdBy as any)._id || form.createdBy).toString() !== req.user!.id
     ) {
-      console.log("403 Triggered", { createdBy: form.createdBy, reqUserId: req.user!.id, createdById: (form.createdBy as any)._id, stringMatch: ((form.createdBy as any)._id || form.createdBy).toString() === req.user!.id }); return sendError(res, `Unauthorized: reqUser=${req.user!.id} formUser=${String((form.createdBy as any).id || (form.createdBy as any)._id || form.createdBy)}`, 403);
+      return sendError(res, "Unauthorized to view this form", 403);
     }
 
-    return sendSuccess(res, form);
+    const formJson: any = form.toJSON();
+    if (formJson.currentVersionId && typeof formJson.currentVersionId === "object") {
+      formJson.currentVersion = formJson.currentVersionId;
+      formJson.currentVersionId = formJson.currentVersion.id;
+    }
+
+    return sendSuccess(res, formJson);
   } catch (error) {
     console.error("[GET /forms/:id]", error);
     return sendError(res, "Failed to fetch form");
@@ -193,11 +262,147 @@ router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
     form.deletedAt = new Date();
     await form.save();
 
+    await AuditLog.create({
+      userId: req.user!.id,
+      action: "FORM_DELETED",
+      resource: "FORM",
+      resourceId: form.id,
+      details: { title: form.title },
+    });
+
     return sendSuccess(res, null, "Form deleted successfully");
   } catch (error) {
     console.error("[DELETE /forms/:id]", error);
     return sendError(res, "Failed to delete form");
   }
 });
+
+// --- POST /api/forms/:id/duplicate ---
+router.post(
+  "/:id/duplicate",
+  authenticate,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const orig = await Form.findOne({ _id: req.params.id, deletedAt: null });
+      if (!orig) return sendError(res, "Form not found", 404);
+
+      if (
+        req.user!.role !== "ADMIN" &&
+        req.user!.role !== "SUPER_ADMIN" &&
+        orig.createdBy.toString() !== req.user!.id
+      ) {
+        return sendError(res, "Unauthorized to duplicate this form", 403);
+      }
+
+      const origVersion = orig.currentVersionId
+        ? await FormVersion.findById(orig.currentVersionId)
+        : null;
+
+      const copyTitle = `${orig.title} (Copy)`;
+      let baseSlug = slugify(copyTitle, { lower: true, strict: true }) || "form";
+      let slug = baseSlug;
+      let counter = 1;
+      while (await Form.findOne({ slug })) {
+        slug = `${baseSlug}-${counter}`;
+        counter++;
+      }
+
+      const duplicated = await Form.create({
+        title: copyTitle,
+        slug,
+        description: orig.description,
+        category: orig.category,
+        tags: orig.tags,
+        status: "DRAFT",
+        createdBy: req.user!.id,
+      });
+
+      const clonedSchema = origVersion?.schema
+        ? { ...origVersion.schema, id: uuidv4(), title: copyTitle, version: 1 }
+        : {
+            id: uuidv4(),
+            version: 1,
+            title: copyTitle,
+            description: orig.description || "",
+            settings: {
+              submitButtonText: "Submit",
+              successMessage: "Thank you for your submission!",
+              isMultiStep: false,
+            },
+            sections: [{ id: uuidv4(), title: "", fields: [] }],
+            logic: [],
+          };
+
+      const version = await FormVersion.create({
+        formId: duplicated.id,
+        versionNumber: 1,
+        createdBy: req.user!.id,
+        schema: clonedSchema,
+        status: "DRAFT",
+      });
+
+      await Form.findByIdAndUpdate(duplicated.id, {
+        currentVersionId: version.id,
+      });
+
+      await AuditLog.create({
+        userId: req.user!.id,
+        action: "FORM_DUPLICATED",
+        resource: "FORM",
+        resourceId: duplicated.id,
+        details: { sourceFormId: orig.id, title: duplicated.title },
+      });
+
+      const populated = await Form.findById(duplicated.id).populate(
+        "currentVersionId",
+      );
+      const dupJson: any = populated ? populated.toJSON() : null;
+      if (dupJson && typeof dupJson.currentVersionId === "object") {
+        dupJson.currentVersion = dupJson.currentVersionId;
+        dupJson.currentVersionId = dupJson.currentVersion.id;
+      }
+      return sendSuccess(res, dupJson, "Form duplicated successfully", 201);
+    } catch (error) {
+      console.error("[POST /forms/:id/duplicate]", error);
+      return sendError(res, "Failed to duplicate form");
+    }
+  },
+);
+
+// --- POST /api/forms/:id/archive ---
+router.post(
+  "/:id/archive",
+  authenticate,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const form = await Form.findOne({ _id: req.params.id, deletedAt: null });
+      if (!form) return sendError(res, "Form not found", 404);
+
+      if (
+        req.user!.role !== "ADMIN" &&
+        req.user!.role !== "SUPER_ADMIN" &&
+        form.createdBy.toString() !== req.user!.id
+      ) {
+        return sendError(res, "Unauthorized to archive this form", 403);
+      }
+
+      form.status = "ARCHIVED";
+      await form.save();
+
+      await AuditLog.create({
+        userId: req.user!.id,
+        action: "FORM_ARCHIVED",
+        resource: "FORM",
+        resourceId: form.id,
+        details: { title: form.title },
+      });
+
+      return sendSuccess(res, form, "Form archived successfully");
+    } catch (error) {
+      console.error("[POST /forms/:id/archive]", error);
+      return sendError(res, "Failed to archive form");
+    }
+  },
+);
 
 export default router;

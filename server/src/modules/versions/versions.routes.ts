@@ -9,7 +9,24 @@ import { sendSuccess, sendError } from "@/utils/response";
 const router = Router({ mergeParams: true }); // to access :id from parent router
 
 const saveSchemaObj = z.object({
-  schema: z.any(),
+  schema: z.object({
+    id: z.string().min(1),
+    version: z.number().optional(),
+    title: z.string().max(300).optional(),
+    description: z.string().max(2000).optional(),
+    settings: z.record(z.string(), z.unknown()).optional(),
+    sections: z.array(
+      z.object({
+        id: z.string().min(1),
+        title: z.string().optional(),
+        description: z.string().optional(),
+        collapsible: z.boolean().optional(),
+        columns: z.number().min(1).max(4).optional(),
+        fields: z.array(z.record(z.string(), z.unknown())),
+      }),
+    ),
+    logic: z.array(z.record(z.string(), z.unknown())).optional(),
+  }),
 });
 
 // --- GET /api/forms/:id/versions ---
@@ -139,14 +156,48 @@ router.patch(
       });
       if (!version) return sendError(res, "Version not found", 404);
 
-      if (version.status !== "DRAFT") {
-        return sendError(res, "Can only edit DRAFT versions", 400);
+      let targetVersion = version;
+      if (targetVersion.status !== "DRAFT") {
+        // Auto-branch into a DRAFT version when editing a published/reviewed version
+        const existingDraft = await FormVersion.findOne({
+          formId: form.id,
+          status: "DRAFT",
+        }).sort({ versionNumber: -1 });
+
+        if (existingDraft) {
+          targetVersion = existingDraft;
+        } else {
+          const latestVersion = await FormVersion.findOne({
+            formId: form.id,
+          }).sort({ versionNumber: -1 });
+          targetVersion = await FormVersion.create({
+            formId: form.id,
+            versionNumber: (latestVersion?.versionNumber || 1) + 1,
+            createdBy: req.user!.id,
+            schema: req.body.schema,
+            status: "DRAFT",
+          });
+        }
+        form.currentVersionId = targetVersion.id;
       }
 
-      version.schema = req.body.schema;
-      await version.save();
+      targetVersion.schema = req.body.schema;
+      await targetVersion.save();
 
-      return sendSuccess(res, version, "Schema saved successfully");
+      // Keep parent form updatedAt & title/description in sync
+      if (req.body.schema.title && req.body.schema.title !== form.title) {
+        form.title = String(req.body.schema.title).slice(0, 300);
+      }
+      if (req.body.schema.description !== undefined) {
+        form.description = String(req.body.schema.description).slice(0, 2000);
+      }
+      if (req.body.schema.settings?.theme) {
+        form.theme = String(req.body.schema.settings.theme);
+      }
+      form.updatedAt = new Date();
+      await form.save();
+
+      return sendSuccess(res, targetVersion, "Schema saved successfully");
     } catch (error) {
       console.error("[PATCH /versions/:versionId]", error);
       return sendError(res, "Failed to save schema");

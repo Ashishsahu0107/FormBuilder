@@ -9,6 +9,10 @@ export interface ITemplate {
   thumbnail?: string;
   schema: any;
   isPublic: boolean;
+  isCustom: boolean;
+  isFeatured: boolean;
+  favorites: string[];
+  usageCount: number;
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;
@@ -23,6 +27,10 @@ const templateSchema = new Schema<ITemplate>(
     thumbnail: { type: String },
     schema: { type: Schema.Types.Mixed, required: true },
     isPublic: { type: Boolean, default: true },
+    isCustom: { type: Boolean, default: false },
+    isFeatured: { type: Boolean, default: false },
+    favorites: { type: Schema.Types.Mixed, default: () => [] },
+    usageCount: { type: Number, default: 0 },
     createdBy: { type: String, ref: "User", required: true },
   },
   {

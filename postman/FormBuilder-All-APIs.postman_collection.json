@@ -1,0 +1,223 @@
+{
+  "info": {
+    "name": "FormFlow SaaS — Complete API Collection",
+    "description": "Complete Postman collection covering all backend APIs: Auth, Dashboard, Forms, Versions, Workflow, Print & PDF, Access/QR/Offline/Schedules/Print History, Webhooks & Automations, Themes, Templates, Submissions, Public Form & Sync, Support, and Super Admin.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000/api" },
+    { "key": "token", "value": "" },
+    { "key": "formId", "value": "" },
+    { "key": "versionId", "value": "" },
+    { "key": "formSlug", "value": "" },
+    { "key": "submissionId", "value": "" },
+    { "key": "webhookId", "value": "" },
+    { "key": "logId", "value": "" },
+    { "key": "autoId", "value": "" },
+    { "key": "scheduleId", "value": "" },
+    { "key": "templateId", "value": "" },
+    { "key": "themeId", "value": "" },
+    { "key": "historyId", "value": "" },
+    { "key": "userId", "value": "" },
+    { "key": "workspaceId", "value": "" },
+    { "key": "planId", "value": "" },
+    { "key": "subscriptionId", "value": "" },
+    { "key": "paymentId", "value": "" },
+    { "key": "ticketId", "value": "" },
+    { "key": "notificationId", "value": "" },
+    { "key": "draftToken", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "01. Health & Auth",
+      "item": [
+        { "name": "Health Check", "request": { "method": "GET", "url": "{{baseUrl}}/health" } },
+        { "name": "Register", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"name\":\"Demo User\",\"email\":\"demo@example.com\",\"password\":\"Password123!\"}" }, "url": "{{baseUrl}}/auth/register" } },
+        { "name": "Login", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"email\":\"demo@example.com\",\"password\":\"Password123!\"}" }, "url": "{{baseUrl}}/auth/login" } },
+        { "name": "Get Current User (Me)", "request": { "method": "GET", "url": "{{baseUrl}}/auth/me" } },
+        { "name": "Forgot Password", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"email\":\"demo@example.com\"}" }, "url": "{{baseUrl}}/auth/forgot-password" } },
+        { "name": "Reset Password", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"token\":\"reset-token\",\"password\":\"NewPassword123!\"}" }, "url": "{{baseUrl}}/auth/reset-password" } }
+      ]
+    },
+    {
+      "name": "02. Dashboard",
+      "item": [
+        { "name": "Dashboard Overview", "request": { "method": "GET", "url": "{{baseUrl}}/dashboard/overview" } },
+        { "name": "Dashboard Analytics", "request": { "method": "GET", "url": "{{baseUrl}}/dashboard/analytics?period=weekly" } },
+        { "name": "Recent Forms", "request": { "method": "GET", "url": "{{baseUrl}}/dashboard/recent-forms" } },
+        { "name": "Recent Activities", "request": { "method": "GET", "url": "{{baseUrl}}/dashboard/activities" } },
+        { "name": "Notifications", "request": { "method": "GET", "url": "{{baseUrl}}/dashboard/notifications" } },
+        { "name": "Mark All Notifications Read", "request": { "method": "PATCH", "url": "{{baseUrl}}/dashboard/notifications/read-all" } },
+        { "name": "Mark Notification Read", "request": { "method": "PATCH", "url": "{{baseUrl}}/dashboard/notifications/{{notificationId}}/read" } },
+        { "name": "All Responses Overview", "request": { "method": "GET", "url": "{{baseUrl}}/dashboard/responses" } },
+        { "name": "Workspace Team", "request": { "method": "GET", "url": "{{baseUrl}}/dashboard/team" } }
+      ]
+    },
+    {
+      "name": "03. Forms & Versions",
+      "item": [
+        { "name": "Create Form", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"title\":\"Admission Form\",\"description\":\"New form\"}" }, "url": "{{baseUrl}}/forms" } },
+        { "name": "List Forms", "request": { "method": "GET", "url": "{{baseUrl}}/forms?page=1&limit=20" } },
+        { "name": "Get Form by ID", "request": { "method": "GET", "url": "{{baseUrl}}/forms/{{formId}}" } },
+        { "name": "Update Form Metadata", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"title\":\"Updated Form Title\"}" }, "url": "{{baseUrl}}/forms/{{formId}}" } },
+        { "name": "Delete Form", "request": { "method": "DELETE", "url": "{{baseUrl}}/forms/{{formId}}" } },
+        { "name": "Duplicate Form", "request": { "method": "POST", "url": "{{baseUrl}}/forms/{{formId}}/duplicate" } },
+        { "name": "Archive Form", "request": { "method": "POST", "url": "{{baseUrl}}/forms/{{formId}}/archive" } },
+        { "name": "List Form Versions", "request": { "method": "GET", "url": "{{baseUrl}}/forms/{{formId}}/versions" } },
+        { "name": "Create New Draft Version", "request": { "method": "POST", "url": "{{baseUrl}}/forms/{{formId}}/versions" } },
+        { "name": "Get Form Version", "request": { "method": "GET", "url": "{{baseUrl}}/forms/{{formId}}/versions/{{versionId}}" } },
+        { "name": "Save Form Schema", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"schema\":{\"id\":\"s1\",\"version\":1,\"title\":\"Updated\",\"sections\":[]}}" }, "url": "{{baseUrl}}/forms/{{formId}}/versions/{{versionId}}" } }
+      ]
+    },
+    {
+      "name": "04. Workflow & Publishing",
+      "item": [
+        { "name": "Submit for Review", "request": { "method": "POST", "url": "{{baseUrl}}/forms/{{formId}}/submit-review" } },
+        { "name": "Approve Form", "request": { "method": "POST", "url": "{{baseUrl}}/forms/{{formId}}/approve" } },
+        { "name": "Reject Form", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"reason\":\"Needs updates\"}" }, "url": "{{baseUrl}}/forms/{{formId}}/reject" } },
+        { "name": "Publish Form", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{}" }, "url": "{{baseUrl}}/forms/{{formId}}/publish" } },
+        { "name": "Unpublish Form", "request": { "method": "POST", "url": "{{baseUrl}}/forms/{{formId}}/unpublish" } },
+        { "name": "Republish Form", "request": { "method": "POST", "url": "{{baseUrl}}/forms/{{formId}}/republish" } },
+        { "name": "Update Publishing Settings", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"isPaused\":false,\"maxResponses\":500}" }, "url": "{{baseUrl}}/forms/{{formId}}/publishing-settings" } },
+        { "name": "Get Workflow QR Code", "request": { "method": "GET", "url": "{{baseUrl}}/forms/{{formId}}/qrcode" } },
+        { "name": "Activate Form", "request": { "method": "POST", "url": "{{baseUrl}}/forms/{{formId}}/activate" } },
+        { "name": "Deactivate Form", "request": { "method": "POST", "url": "{{baseUrl}}/forms/{{formId}}/deactivate" } }
+      ]
+    },
+    {
+      "name": "05. Print Designer & PDF Export",
+      "item": [
+        { "name": "Get Print Settings", "request": { "method": "GET", "url": "{{baseUrl}}/forms/{{formId}}/print-settings" } },
+        { "name": "Update Print Settings", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"paperSize\":\"A4\",\"orientation\":\"portrait\",\"margins\":{\"top\":15,\"right\":15,\"bottom\":15,\"left\":15}}" }, "url": "{{baseUrl}}/forms/{{formId}}/print-settings" } },
+        { "name": "Compute Print Preview", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"mode\":\"blank\"}" }, "url": "{{baseUrl}}/forms/{{formId}}/print-preview" } },
+        { "name": "Get Submission Print Payload", "request": { "method": "GET", "url": "{{baseUrl}}/forms/{{formId}}/submissions/{{submissionId}}/print" } },
+        { "name": "Export Vector PDF (Blank/Filled)", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"mode\":\"blank\"}" }, "url": "{{baseUrl}}/forms/{{formId}}/pdf/export" } },
+        { "name": "List Print Templates", "request": { "method": "GET", "url": "{{baseUrl}}/forms/{{formId}}/print-templates" } },
+        { "name": "Create Print Template", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"name\":\"Custom A4\",\"category\":\"Custom\",\"printSettings\":{\"paperSize\":\"A4\"}}" }, "url": "{{baseUrl}}/forms/{{formId}}/print-templates" } },
+        { "name": "Update Print Template", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"name\":\"Updated Print Template\"}" }, "url": "{{baseUrl}}/forms/{{formId}}/print-templates/{{templateId}}" } },
+        { "name": "Delete Print Template", "request": { "method": "DELETE", "url": "{{baseUrl}}/forms/{{formId}}/print-templates/{{templateId}}" } },
+        { "name": "Get Form Print History", "request": { "method": "GET", "url": "{{baseUrl}}/forms/{{formId}}/print-history" } }
+      ]
+    },
+    {
+      "name": "06. Access, QR, Print History & Schedules",
+      "item": [
+        { "name": "Get QR Settings", "request": { "method": "GET", "url": "{{baseUrl}}/forms/{{formId}}/qr" } },
+        { "name": "Update / Regenerate QR", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"enabled\":true,\"regenerate\":false}" }, "url": "{{baseUrl}}/forms/{{formId}}/qr" } },
+        { "name": "Download QR (png|svg|pdf)", "request": { "method": "GET", "url": "{{baseUrl}}/forms/{{formId}}/qr/download?format=pdf" } },
+        { "name": "Get Access Settings (Expiry & Duplicate)", "request": { "method": "GET", "url": "{{baseUrl}}/forms/{{formId}}/access-settings" } },
+        { "name": "Update Access Settings", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"expirySettings\":{\"mode\":\"duration\",\"durationValue\":48,\"durationUnit\":\"hours\"},\"duplicatePrevention\":{\"mode\":\"both\"}}" }, "url": "{{baseUrl}}/forms/{{formId}}/access-settings" } },
+        { "name": "Reopen Form", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"extendHours\":24}" }, "url": "{{baseUrl}}/forms/{{formId}}/reopen" } },
+        { "name": "Global Print History", "request": { "method": "GET", "url": "{{baseUrl}}/print-history?page=1&limit=20" } },
+        { "name": "Export Print History CSV", "request": { "method": "GET", "url": "{{baseUrl}}/print-history/export" } },
+        { "name": "Get Print History Record", "request": { "method": "GET", "url": "{{baseUrl}}/print-history/{{historyId}}" } },
+        { "name": "Record Direct Print", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"action\":\"direct_print\",\"mode\":\"blank\",\"paperSize\":\"A4\",\"copies\":1}" }, "url": "{{baseUrl}}/forms/{{formId}}/print-history" } },
+        { "name": "List All Schedules", "request": { "method": "GET", "url": "{{baseUrl}}/schedules" } },
+        { "name": "List Form Schedules", "request": { "method": "GET", "url": "{{baseUrl}}/forms/{{formId}}/schedules" } },
+        { "name": "Create Form Schedule", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"openAt\":\"2027-01-01T09:00:00Z\",\"closeAt\":\"2027-01-31T18:00:00Z\",\"timezone\":\"Asia/Kolkata\"}" }, "url": "{{baseUrl}}/forms/{{formId}}/schedules" } },
+        { "name": "Update Schedule", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"timezone\":\"UTC\"}" }, "url": "{{baseUrl}}/schedules/{{scheduleId}}" } },
+        { "name": "Cancel Schedule", "request": { "method": "DELETE", "url": "{{baseUrl}}/schedules/{{scheduleId}}" } }
+      ]
+    },
+    {
+      "name": "07. Webhooks & Email Automations",
+      "item": [
+        { "name": "List Webhooks", "request": { "method": "GET", "url": "{{baseUrl}}/forms/{{formId}}/webhooks" } },
+        { "name": "Create Webhook", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"url\":\"https://example.com/webhook\",\"events\":[\"form.submission.created\",\"form.published\"]}" }, "url": "{{baseUrl}}/forms/{{formId}}/webhooks" } },
+        { "name": "Update Webhook", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"enabled\":true}" }, "url": "{{baseUrl}}/forms/{{formId}}/webhooks/{{webhookId}}" } },
+        { "name": "Regenerate Webhook Secret", "request": { "method": "POST", "url": "{{baseUrl}}/forms/{{formId}}/webhooks/{{webhookId}}/regenerate-secret" } },
+        { "name": "Delete Webhook", "request": { "method": "DELETE", "url": "{{baseUrl}}/forms/{{formId}}/webhooks/{{webhookId}}" } },
+        { "name": "Webhook Delivery Logs", "request": { "method": "GET", "url": "{{baseUrl}}/forms/{{formId}}/webhooks/logs" } },
+        { "name": "Retry Webhook Delivery", "request": { "method": "POST", "url": "{{baseUrl}}/forms/{{formId}}/webhooks/logs/{{logId}}/retry" } },
+        { "name": "List Email Automations", "request": { "method": "GET", "url": "{{baseUrl}}/forms/{{formId}}/automations" } },
+        { "name": "Create Email Automation", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"name\":\"Owner Alert\",\"trigger\":\"submission\",\"recipientType\":\"owner\",\"subject\":\"New Response\",\"bodyTemplate\":\"Submission {{referenceNumber}} received.\"}" }, "url": "{{baseUrl}}/forms/{{formId}}/automations" } },
+        { "name": "Update Email Automation", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"enabled\":true}" }, "url": "{{baseUrl}}/forms/{{formId}}/automations/{{autoId}}" } },
+        { "name": "Delete Email Automation", "request": { "method": "DELETE", "url": "{{baseUrl}}/forms/{{formId}}/automations/{{autoId}}" } },
+        { "name": "Email Delivery Logs", "request": { "method": "GET", "url": "{{baseUrl}}/forms/{{formId}}/automations/logs" } },
+        { "name": "Update Form Security Access", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"honeypotEnabled\":true,\"captchaEnabled\":false}" }, "url": "{{baseUrl}}/forms/{{formId}}/access-settings" } }
+      ]
+    },
+    {
+      "name": "08. Themes & Templates",
+      "item": [
+        { "name": "List Themes", "request": { "method": "GET", "url": "{{baseUrl}}/themes" } },
+        { "name": "Create Custom Theme", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"name\":\"Brand Blue\",\"config\":{\"colors\":{\"primary\":\"#2563eb\"}}}" }, "url": "{{baseUrl}}/themes" } },
+        { "name": "Update Custom Theme", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"name\":\"Brand Blue v2\"}" }, "url": "{{baseUrl}}/themes/{{themeId}}" } },
+        { "name": "Delete Custom Theme", "request": { "method": "DELETE", "url": "{{baseUrl}}/themes/{{themeId}}" } },
+        { "name": "Update Form Theme", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"theme\":\"modern\",\"themeConfig\":{}}" }, "url": "{{baseUrl}}/forms/{{formId}}/theme" } },
+        { "name": "Reset Form Theme", "request": { "method": "POST", "url": "{{baseUrl}}/forms/{{formId}}/theme/reset" } },
+        { "name": "List Templates", "request": { "method": "GET", "url": "{{baseUrl}}/templates" } },
+        { "name": "Create Template", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"name\":\"Admission Template\",\"category\":\"Education\",\"schema\":{\"sections\":[]}}" }, "url": "{{baseUrl}}/templates" } },
+        { "name": "Toggle Favorite Template", "request": { "method": "POST", "url": "{{baseUrl}}/templates/{{templateId}}/favorite" } },
+        { "name": "Duplicate Template", "request": { "method": "POST", "url": "{{baseUrl}}/templates/{{templateId}}/duplicate" } },
+        { "name": "Use Template (Create Form)", "request": { "method": "POST", "url": "{{baseUrl}}/templates/{{templateId}}/use" } },
+        { "name": "Delete Template", "request": { "method": "DELETE", "url": "{{baseUrl}}/templates/{{templateId}}" } }
+      ]
+    },
+    {
+      "name": "09. Submissions & Exports",
+      "item": [
+        { "name": "List Form Submissions", "request": { "method": "GET", "url": "{{baseUrl}}/forms/{{formId}}/submissions?page=1&limit=20" } },
+        { "name": "Export Submissions (csv|xlsx|pdf|json)", "request": { "method": "GET", "url": "{{baseUrl}}/forms/{{formId}}/submissions/export?format=csv" } },
+        { "name": "Submission Analytics", "request": { "method": "GET", "url": "{{baseUrl}}/forms/{{formId}}/submissions/analytics" } },
+        { "name": "Bulk Submission Action", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"ids\":[\"{{submissionId}}\"],\"action\":\"mark_read\"}" }, "url": "{{baseUrl}}/forms/{{formId}}/submissions/bulk" } },
+        { "name": "Get Submission Details", "request": { "method": "GET", "url": "{{baseUrl}}/forms/{{formId}}/submissions/{{submissionId}}" } },
+        { "name": "Update Submission", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"status\":\"reviewed\",\"isStarred\":true}" }, "url": "{{baseUrl}}/forms/{{formId}}/submissions/{{submissionId}}" } },
+        { "name": "Add Submission Note", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"text\":\"Verified documents.\"}" }, "url": "{{baseUrl}}/forms/{{formId}}/submissions/{{submissionId}}/notes" } },
+        { "name": "Delete Submission", "request": { "method": "DELETE", "url": "{{baseUrl}}/forms/{{formId}}/submissions/{{submissionId}}" } }
+      ]
+    },
+    {
+      "name": "10. Public Form & Offline Sync",
+      "item": [
+        { "name": "Get Public Form", "request": { "auth": { "type": "noauth" }, "method": "GET", "url": "{{baseUrl}}/public/forms/{{formSlug}}" } },
+        { "name": "Verify Form Password", "request": { "auth": { "type": "noauth" }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"password\":\"secret\"}" }, "url": "{{baseUrl}}/public/forms/{{formSlug}}/verify-password" } },
+        { "name": "Save & Continue Draft", "request": { "auth": { "type": "noauth" }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"values\":{},\"currentStep\":0}" }, "url": "{{baseUrl}}/public/forms/{{formSlug}}/draft" } },
+        { "name": "Get Saved Draft", "request": { "auth": { "type": "noauth" }, "method": "GET", "url": "{{baseUrl}}/public/forms/{{formSlug}}/draft/{{draftToken}}" } },
+        { "name": "Delete Saved Draft", "request": { "auth": { "type": "noauth" }, "method": "DELETE", "url": "{{baseUrl}}/public/forms/{{formSlug}}/draft/{{draftToken}}" } },
+        { "name": "Submit Public Form", "request": { "auth": { "type": "noauth" }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"values\":{},\"clientSubmissionId\":\"web_001\"}" }, "url": "{{baseUrl}}/public/forms/{{formSlug}}/submit" } },
+        { "name": "Sync Offline Submissions", "request": { "auth": { "type": "noauth" }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"submissions\":[{\"clientSubmissionId\":\"offline_001\",\"values\":{}}]}" }, "url": "{{baseUrl}}/public/forms/{{formSlug}}/sync" } }
+      ]
+    },
+    {
+      "name": "11. Support & Super Admin",
+      "item": [
+        { "name": "My Support Tickets", "request": { "method": "GET", "url": "{{baseUrl}}/support/tickets" } },
+        { "name": "Create Support Ticket", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"subject\":\"Need help\",\"message\":\"Details...\",\"priority\":\"medium\"}" }, "url": "{{baseUrl}}/support/tickets" } },
+        { "name": "Admin Overview", "request": { "method": "GET", "url": "{{baseUrl}}/admin/overview" } },
+        { "name": "Admin Users", "request": { "method": "GET", "url": "{{baseUrl}}/admin/users" } },
+        { "name": "Admin User Details", "request": { "method": "GET", "url": "{{baseUrl}}/admin/users/{{userId}}" } },
+        { "name": "Admin Update User", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"isSuspended\":false}" }, "url": "{{baseUrl}}/admin/users/{{userId}}" } },
+        { "name": "Admin Delete User", "request": { "method": "DELETE", "url": "{{baseUrl}}/admin/users/{{userId}}" } },
+        { "name": "Admin Workspaces", "request": { "method": "GET", "url": "{{baseUrl}}/admin/workspaces" } },
+        { "name": "Admin Workspace Status", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"isSuspended\":false}" }, "url": "{{baseUrl}}/admin/workspaces/{{workspaceId}}/status" } },
+        { "name": "Admin Forms", "request": { "method": "GET", "url": "{{baseUrl}}/admin/forms" } },
+        { "name": "Admin Form Status", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"isSuspended\":false}" }, "url": "{{baseUrl}}/admin/forms/{{formId}}/status" } },
+        { "name": "Admin Plans", "request": { "method": "GET", "url": "{{baseUrl}}/admin/plans" } },
+        { "name": "Admin Create Plan", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"name\":\"Pro\",\"monthlyPrice\":19,\"yearlyPrice\":190}" }, "url": "{{baseUrl}}/admin/plans" } },
+        { "name": "Admin Update Plan", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"monthlyPrice\":25}" }, "url": "{{baseUrl}}/admin/plans/{{planId}}" } },
+        { "name": "Admin Subscriptions", "request": { "method": "GET", "url": "{{baseUrl}}/admin/subscriptions" } },
+        { "name": "Admin Create Subscription", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"userId\":\"{{userId}}\",\"planId\":\"{{planId}}\"}" }, "url": "{{baseUrl}}/admin/subscriptions" } },
+        { "name": "Admin Update Subscription", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"status\":\"active\"}" }, "url": "{{baseUrl}}/admin/subscriptions/{{subscriptionId}}" } },
+        { "name": "Admin Payments", "request": { "method": "GET", "url": "{{baseUrl}}/admin/payments" } },
+        { "name": "Admin Refund Payment", "request": { "method": "POST", "url": "{{baseUrl}}/admin/payments/{{paymentId}}/refund" } },
+        { "name": "Admin Revenue Analytics", "request": { "method": "GET", "url": "{{baseUrl}}/admin/revenue" } },
+        { "name": "Admin Templates", "request": { "method": "GET", "url": "{{baseUrl}}/admin/templates" } },
+        { "name": "Admin Update Template", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"isFeatured\":true}" }, "url": "{{baseUrl}}/admin/templates/{{templateId}}" } },
+        { "name": "Admin Tickets", "request": { "method": "GET", "url": "{{baseUrl}}/admin/tickets" } },
+        { "name": "Admin Update Ticket", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"status\":\"resolved\"}" }, "url": "{{baseUrl}}/admin/tickets/{{ticketId}}" } },
+        { "name": "Admin Respond Ticket", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"message\":\"Resolved.\"}" }, "url": "{{baseUrl}}/admin/tickets/{{ticketId}}/respond" } },
+        { "name": "Admin Send Announcement", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"title\":\"Notice\",\"message\":\"Platform update.\"}" }, "url": "{{baseUrl}}/admin/announcements" } },
+        { "name": "Admin Audit Logs", "request": { "method": "GET", "url": "{{baseUrl}}/admin/audit-logs" } },
+        { "name": "Admin Platform Settings", "request": { "method": "GET", "url": "{{baseUrl}}/admin/settings" } },
+        { "name": "Admin Update Platform Settings", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"platformName\":\"FormFlow\"}" }, "url": "{{baseUrl}}/admin/settings" } },
+        { "name": "Stripe Payment Webhook", "request": { "auth": { "type": "noauth" }, "method": "POST", "url": "{{baseUrl}}/webhooks/payments/stripe" } },
+        { "name": "Razorpay Payment Webhook", "request": { "auth": { "type": "noauth" }, "method": "POST", "url": "{{baseUrl}}/webhooks/payments/razorpay" } }
+      ]
+    }
+  ]
+}

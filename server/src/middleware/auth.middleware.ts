@@ -1,16 +1,17 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { config } from "@/config";
+import { User } from "@/models/User.model";
 
 export interface AuthRequest extends Request {
   user?: { id: string; email: string; role: string };
 }
 
-export const authenticate = (
+export const authenticate = async (
   req: AuthRequest,
   res: Response,
   next: NextFunction,
-): void => {
+): Promise<void> => {
   const token = req.headers.authorization?.split(" ")[1] || req.cookies?.token;
 
   if (!token) {
@@ -26,7 +27,17 @@ export const authenticate = (
       email: string;
       role: string;
     };
-    req.user = decoded;
+    const dbUser = await User.findById(decoded.id)
+      .select("isSuspended isActive deletedAt role")
+      .lean();
+    if (dbUser && (dbUser.isSuspended || dbUser.deletedAt || !dbUser.isActive)) {
+      res.status(403).json({
+        success: false,
+        message: "Account is suspended or deactivated",
+      });
+      return;
+    }
+    req.user = dbUser ? { ...decoded, role: dbUser.role } : decoded;
     next();
   } catch {
     res

@@ -3,9 +3,9 @@ import {
   createContext,
   useContext,
   useState,
-  useEffect,
   ReactNode,
 } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api/client";
 
 interface User {
@@ -31,21 +31,30 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const [hasToken, setHasToken] = useState<boolean>(
+    () => !!localStorage.getItem("token"),
+  );
 
-  useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (token) {
-      api
-        .get("/auth/me")
-        .then((res) => setUser(res.data.data))
-        .catch(() => localStorage.removeItem("token"))
-        .finally(() => setIsLoading(false));
-    } else {
-      setTimeout(() => setIsLoading(false), 0);
-    }
-  }, []);
+  const { data: user = null, isLoading } = useQuery<User | null>({
+    queryKey: ["auth-me"],
+    enabled: hasToken,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      try {
+        const res = await api.get("/auth/me", { signal });
+        return res.data.data;
+      } catch (err: any) {
+        if (err?.name !== "CanceledError" && err?.code !== "ERR_CANCELED") {
+          localStorage.removeItem("token");
+          setHasToken(false);
+        }
+        return null;
+      }
+    },
+  });
 
   const forgotPassword = async (email: string) => {
     const res = await api.post("/auth/forgot-password", { email });
@@ -63,25 +72,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (email: string, password: string) => {
     const res = await api.post("/auth/login", { email, password });
     localStorage.setItem("token", res.data.data.token);
-    setUser(res.data.data.user);
+    queryClient.clear();
+    setHasToken(true);
+    queryClient.setQueryData(["auth-me"], res.data.data.user);
   };
 
   const register = async (name: string, email: string, password: string) => {
     const res = await api.post("/auth/register", { name, email, password });
     localStorage.setItem("token", res.data.data.token);
-    setUser(res.data.data.user);
+    queryClient.clear();
+    setHasToken(true);
+    queryClient.setQueryData(["auth-me"], res.data.data.user);
   };
 
   const logout = () => {
     localStorage.removeItem("token");
-    setUser(null);
+    setHasToken(false);
+    queryClient.clear();
   };
 
   return (
     <AuthContext.Provider
       value={{
         user,
-        isLoading,
+        isLoading: hasToken ? isLoading : false,
         login,
         register,
         logout,

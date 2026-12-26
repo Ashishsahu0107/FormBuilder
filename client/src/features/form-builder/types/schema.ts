@@ -1,30 +1,40 @@
 export type FieldType =
+  // Basic
   | "text"
   | "textarea"
-  | "number"
   | "email"
   | "phone"
+  | "number"
   | "url"
   | "password"
+  // Choice
   | "select"
-  | "multiselect"
   | "radio"
   | "checkbox"
+  | "yesno"
+  | "multiselect"
+  // Advanced
   | "date"
   | "time"
   | "datetime"
+  | "dob"
   | "file"
   | "image"
-  | "signature"
   | "rating"
   | "slider"
+  | "signature"
   | "address"
-  | "hidden"
+  // Layout
   | "heading"
   | "paragraph"
   | "divider"
   | "spacer"
+  | "image_block"
+  | "video"
+  | "page_break"
   | "section"
+  // Special
+  | "hidden"
   | "repeater"
   | "calculation";
 
@@ -43,6 +53,7 @@ export interface ValidationRule {
     | "pattern"
     | "email"
     | "url"
+    | "phone"
     | "custom";
   value?: unknown;
   message?: string;
@@ -64,7 +75,9 @@ export interface Condition {
     | "is_empty"
     | "is_not_empty"
     | "greater_than"
-    | "less_than";
+    | "less_than"
+    | "starts_with"
+    | "ends_with";
   value?: unknown;
 }
 
@@ -76,9 +89,19 @@ export interface LogicRule {
 }
 
 export interface LogicAction {
-  type: "SHOW" | "HIDE" | "ENABLE" | "DISABLE" | "REQUIRE" | "SET_VALUE";
+  type:
+    | "SHOW"
+    | "HIDE"
+    | "ENABLE"
+    | "DISABLE"
+    | "REQUIRE"
+    | "OPTIONAL"
+    | "SET_VALUE"
+    | "JUMP_TO_PAGE"
+    | "END_FORM";
   fieldId: string;
   value?: unknown;
+  message?: string;
 }
 
 export interface FormField {
@@ -95,10 +118,22 @@ export interface FormField {
   options?: FieldOption[];
   validation?: ValidationRule[];
   visibility?: VisibilityRule[];
+  dataSource?: {
+    type: "static" | "dataset" | "api";
+    endpoint?: string;
+    valueKey?: string;
+    labelKey?: string;
+    parentFieldId?: string;
+    cascadingMap?: Record<string, FieldOption[]>;
+  };
+  searchable?: boolean;
   config?: Record<string, unknown>;
   layout?: {
     columns?: number;
     width?: "full" | "half" | "third" | "quarter";
+    colSpan?: number;
+    customWidth?: number;
+    minHeight?: number;
   };
 }
 
@@ -115,13 +150,29 @@ export interface FormSettings {
   submitButtonText?: string;
   successMessage?: string;
   redirectUrl?: string;
+  logoUrl?: string;
+  language?: string;
+  formWidth?: "sm" | "md" | "lg" | "full";
+  formLayout?: "default" | "compact" | "card";
   isMultiStep?: boolean;
+  allowMultipleResponses?: boolean;
   webhooks?: { url: string; method: string }[];
   steps?: FormStep[];
-  theme?: string;
+  theme?: "default" | "minimal" | "modern" | "corporate";
+  themeConfig?: Record<string, unknown>;
   allowedDomains?: string[];
   maxSubmissions?: number;
   requireAuth?: boolean;
+  paperLayout?: {
+    enabled?: boolean;
+    paperSize?: "A0" | "A1" | "A2" | "A3" | "A4" | "A5" | "A6" | "Letter" | "Legal" | "Tabloid" | "Custom";
+    orientation?: "portrait" | "landscape";
+    unit?: "mm" | "in";
+    customWidth?: number;
+    customHeight?: number;
+    margins?: { top: number; right: number; bottom: number; left: number };
+    zoom?: number;
+  };
 }
 
 export interface FormStep {
@@ -155,6 +206,10 @@ export interface Form {
   slug: string;
   description?: string;
   category?: string;
+  workspaceId?: string;
+  theme?: string;
+  themeConfig?: Record<string, unknown>;
+  printSettings?: Record<string, unknown>;
   status: FormStatus;
   currentVersionId?: string;
   currentVersion?: FormVersion;

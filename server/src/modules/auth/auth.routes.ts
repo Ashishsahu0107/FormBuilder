@@ -1,8 +1,11 @@
 import { Router, Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { User } from "@/models/User.model";
+import { PlatformSettings } from "@/models/PlatformSettings.model";
+import { AuditLog } from "@/models/AuditLog.model";
 import { validate } from "@/middleware/validate.middleware";
 import { authenticate, AuthRequest } from "@/middleware/auth.middleware";
 import { sendSuccess, sendError } from "@/utils/response";
@@ -10,6 +13,15 @@ import { config } from "@/config";
 import { sendEmail } from "@/utils/email";
 
 const router = Router();
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: {
+    success: false,
+    message: "Too many authentication attempts, please try again later.",
+  },
+});
 
 // --- Validation Schemas ---
 
@@ -27,9 +39,21 @@ const loginSchema = z.object({
 // --- POST /api/auth/register ---
 router.post(
   "/register",
+  authLimiter,
   validate(registerSchema),
   async (req: Request, res: Response) => {
     try {
+      const settings = await PlatformSettings.findById("global")
+        .select("allowRegistration")
+        .lean();
+      if (settings && settings.allowRegistration === false) {
+        return sendError(
+          res,
+          "Public registration is currently disabled by administrator.",
+          403,
+        );
+      }
+
       const { name, email, password } = req.body;
       const existing = await User.findOne({ email });
       if (existing) {
@@ -63,16 +87,35 @@ router.post(
 // --- POST /api/auth/login ---
 router.post(
   "/login",
+  authLimiter,
   validate(loginSchema),
   async (req: Request, res: Response) => {
     try {
       const { email, password } = req.body;
-      const user = await User.findOne({ email });
+      const user = await User.findOne({ email, deletedAt: null });
       if (!user || !(await bcrypt.compare(password, user.password || ""))) {
         return sendError(res, "Invalid credentials", 401);
       }
+      if (user.isSuspended) {
+        return sendError(res, "Account is suspended", 403);
+      }
       if (!user.isActive) {
         return sendError(res, "Account is deactivated", 403);
+      }
+      user.lastLoginAt = new Date();
+      await user.save();
+
+      if (
+        ["SUPER_ADMIN", "ADMIN", "SUPPORT_ADMIN", "FINANCE_ADMIN"].includes(
+          user.role,
+        )
+      ) {
+        AuditLog.create({
+          userId: user.id,
+          action: "ADMIN_LOGIN",
+          resource: "AUTH",
+          ipAddress: req.ip,
+        }).catch(() => {});
       }
       const token = jwt.sign(
         { id: user.id, email: user.email, role: user.role, name: user.name },

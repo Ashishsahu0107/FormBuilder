@@ -29,3 +29,38 @@
     }
   }
 }
+
+@media print {
+  body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-document-root {
+    display: block !important;
+    gap: 0 !important;
+  }
+
+  .print-page-wrapper {
+    width: auto !important;
+    height: auto !important;
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .print-page-wrapper:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  .print-page {
+    transform: none !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+  }
+}

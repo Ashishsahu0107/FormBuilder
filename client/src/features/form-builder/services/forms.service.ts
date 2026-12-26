@@ -18,6 +18,9 @@ export const formsService = {
     limit?: number;
     status?: string;
     search?: string;
+    category?: string;
+    sortBy?: string;
+    sortOrder?: "asc" | "desc";
     adminView?: boolean;
   }) => api.get<PaginatedResponse<Form>>("/forms", { params }),
 
@@ -35,6 +38,12 @@ export const formsService = {
     api.patch<{ success: boolean; data: Form }>(`/forms/${id}`, data),
 
   delete: (id: string) => api.delete(`/forms/${id}`),
+
+  duplicate: (id: string) =>
+    api.post<{ success: boolean; data: Form }>(`/forms/${id}/duplicate`),
+
+  archive: (id: string) =>
+    api.post<{ success: boolean; data: Form }>(`/forms/${id}/archive`),
 
   // Versions
   getVersions: (formId: string) =>
@@ -62,7 +71,7 @@ export const formsService = {
   submitForReview: (formId: string) =>
     api.post(`/forms/${formId}/submit-review`),
 
-  approve: (formId: string) => api.patch(`/forms/${formId}/approve`),
+  approve: (formId: string) => api.post(`/forms/${formId}/approve`),
 
   reject: (formId: string, comment: string) =>
     api.post(`/forms/${formId}/reject`, { comment }),

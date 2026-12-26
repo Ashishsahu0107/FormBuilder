@@ -1,41 +1,35 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { formsService } from "@/features/form-builder/services/forms.service";
-import { A4Editor } from "@/features/a4-editor/components/A4Editor";
 import { workflowService } from "@/features/form-builder/services/workflow.service";
-import type { Form } from "@/features/form-builder/types/schema";
-import type { PaperSize } from "@/features/a4-editor/types/element";
+import { FormBuilder } from "@/features/form-builder/components/builder/FormBuilder";
+import {
+  useFormQuery,
+  formQueryKey,
+} from "@/features/form-builder/hooks/useFormQuery";
+import { useAuth } from "@/lib/auth/AuthContext";
+import type { Form, FormSchema } from "@/features/form-builder/types/schema";
 
 export function BuilderPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [form, setForm] = useState<Form | null>(null);
-  const [schema, setSchema] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
   const [isWorkflowLoading, setIsWorkflowLoading] = useState(false);
 
-  useEffect(() => {
-    async function loadForm() {
-      if (!id) return;
-      try {
-        const res = await formsService.getById(id);
-        setForm(res.data.data);
-        if (res.data.data.currentVersion) {
-          setSchema(res.data.data.currentVersion.schema);
-        }
-      } catch {
-        setError("Failed to load form");
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadForm();
-  }, [id]);
+  const { data: form, isLoading: loading, isError } = useFormQuery(id);
+
+  const ver =
+    form?.currentVersion ||
+    (form && typeof form.currentVersionId === "object"
+      ? (form.currentVersionId as any)
+      : null);
+  const schema = ver?.schema;
 
   const handleWorkflowAction = async (
-    action: "submit" | "approve" | "publish" | "activate",
+    action: "submit" | "approve" | "publish" | "activate" | "deactivate",
   ) => {
     if (!form) return;
     setIsWorkflowLoading(true);
@@ -44,9 +38,13 @@ export function BuilderPage() {
       if (action === "approve") await workflowService.approve(form.id);
       if (action === "publish") await workflowService.publish(form.id);
       if (action === "activate") await workflowService.activate(form.id);
-      // Reload form
+      if (action === "deactivate") await workflowService.deactivate(form.id);
+
       const res = await formsService.getById(form.id);
-      setForm(res.data.data);
+      queryClient.setQueryData<Form>(formQueryKey(form.id), res.data.data);
+      queryClient.invalidateQueries({ queryKey: ["dashboard-overview"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-recent-forms"] });
+      toast.success(`Form status updated to ${res.data.data.status}`);
     } catch (err: any) {
       toast.error(
         err.response?.data?.message || "Failed to update form status",
@@ -56,55 +54,90 @@ export function BuilderPage() {
     }
   };
 
-  const handleSave = async (elements: any[], name: string) => {
-    if (!form || !form.currentVersionId) return;
-    try {
-      const newSchema = { ...schema, elements };
-      await formsService.saveSchema(form.id, form.currentVersionId, newSchema);
-      // Update form name if changed
-      if (name !== form.title) {
-        await formsService.update(form.id, { title: name });
-      }
-      toast.success("Form saved successfully!");
-    } catch (err: any) {
-      console.error(err);
-      toast.error(err.response?.data?.message || "Failed to save form");
-      throw err;
-    }
-  };
+  const handleSave = useCallback(
+    async (newSchema: FormSchema) => {
+      const latestForm =
+        queryClient.getQueryData<Form>(formQueryKey(id)) || form;
+      if (!latestForm) return;
 
-  if (loading)
+      const versionId =
+        typeof latestForm.currentVersionId === "object"
+          ? (latestForm.currentVersionId as any).id
+          : latestForm.currentVersionId || latestForm.currentVersion?.id;
+      if (!versionId) return;
+
+      try {
+        const saveRes = await formsService.saveSchema(
+          latestForm.id,
+          versionId,
+          newSchema,
+        );
+        const savedVersion = saveRes.data?.data;
+
+        queryClient.setQueryData<Form | undefined>(
+          formQueryKey(latestForm.id),
+          (prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              title: newSchema.title || prev.title,
+              currentVersionId: savedVersion?.id || prev.currentVersionId,
+              currentVersion: savedVersion || prev.currentVersion,
+            };
+          },
+        );
+
+        if (newSchema.title && newSchema.title !== latestForm.title) {
+          await formsService.update(latestForm.id, { title: newSchema.title });
+          queryClient.invalidateQueries({ queryKey: ["dashboard-recent-forms"] });
+        }
+      } catch (err: any) {
+        console.error(err);
+        toast.error(err.response?.data?.message || "Failed to save form");
+        throw err;
+      }
+    },
+    [form, id, queryClient],
+  );
+
+  if (loading) {
     return (
-      <div className="flex h-screen items-center justify-center">
+      <div className="flex h-screen items-center justify-center text-sm text-gray-500">
         Loading builder...
       </div>
     );
-  if (error)
+  }
+
+  if (isError) {
     return (
-      <div className="flex h-screen items-center justify-center text-red-500">
-        {error}
+      <div className="flex h-screen items-center justify-center text-sm text-red-500">
+        Failed to load form
       </div>
     );
-  if (!form || !schema)
+  }
+
+  if (!form || !schema) {
     return (
-      <div className="flex h-screen items-center justify-center">
+      <div className="flex h-screen items-center justify-center text-sm text-gray-500">
         Form not found or no active version
       </div>
     );
-
-  const paperSize: PaperSize = schema.paperSize || "A4";
-  const initialElements = schema.elements || [];
+  }
 
   return (
-    <A4Editor
-      templateName={form.title}
-      initialElements={initialElements}
-      paperSize={paperSize}
-      onSave={handleSave}
-      onBack={() => navigate("/")}
-      onWorkflowAction={handleWorkflowAction}
-      isWorkflowLoading={isWorkflowLoading}
+    <FormBuilder
+      formId={form.id}
+      formTitle={form.title}
       formStatus={form.status}
+      initialSchema={schema}
+      formRecord={form}
+      userRole={user?.role}
+      isWorkflowLoading={isWorkflowLoading}
+      onSave={handleSave}
+      onBack={() => navigate("/forms")}
+      onPreview={() => navigate(`/forms/${form.id}/preview`)}
+      onDesign={() => navigate(`/forms/${form.id}/design`)}
+      onWorkflowAction={handleWorkflowAction}
     />
   );
 }

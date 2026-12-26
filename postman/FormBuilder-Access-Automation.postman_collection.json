@@ -1,0 +1,151 @@
+{
+  "info": {
+    "name": "FormBuilder — Access, Offline, Print & Automation APIs",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000/api" },
+    { "key": "token", "value": "" },
+    { "key": "formId", "value": "" },
+    { "key": "formSlug", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "QR Code Manager",
+      "item": [
+        {
+          "name": "Get QR Settings",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/forms/{{formId}}/qr"
+          }
+        },
+        {
+          "name": "Update / Regenerate QR",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"enabled\": true, \"regenerate\": false}" },
+            "url": "{{baseUrl}}/forms/{{formId}}/qr"
+          }
+        },
+        {
+          "name": "Download QR (PNG/SVG/PDF)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/forms/{{formId}}/qr/download?format=pdf"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Expiry, Duplicate & Offline Settings",
+      "item": [
+        {
+          "name": "Get Access Settings",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/forms/{{formId}}/access-settings"
+          }
+        },
+        {
+          "name": "Update Expiry & Duplicate Prevention",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expirySettings\":{\"mode\":\"duration\",\"durationValue\":48,\"durationUnit\":\"hours\"},\"duplicatePrevention\":{\"mode\":\"both\",\"requireVerification\":false}}"
+            },
+            "url": "{{baseUrl}}/forms/{{formId}}/access-settings"
+          }
+        },
+        {
+          "name": "Reopen Form",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/forms/{{formId}}/reopen"
+          }
+        },
+        {
+          "name": "Sync Offline Submissions",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"submissions\":[{\"clientSubmissionId\":\"offline_001\",\"values\":{}}]}"
+            },
+            "url": "{{baseUrl}}/public/forms/{{formSlug}}/sync"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Print History",
+      "item": [
+        {
+          "name": "List Print History",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/print-history"
+          }
+        },
+        {
+          "name": "Export Print History CSV",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/print-history/export"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Webhooks & Schedules",
+      "item": [
+        {
+          "name": "Create Webhook (SSRF Protected)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"url\":\"https://example.com/webhook\",\"events\":[\"form.submission.created\",\"form.scheduled.opened\"]}"
+            },
+            "url": "{{baseUrl}}/forms/{{formId}}/webhooks"
+          }
+        },
+        {
+          "name": "Create Form Schedule",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"openAt\":\"2027-01-01T09:00:00Z\",\"closeAt\":\"2027-01-31T18:00:00Z\",\"timezone\":\"Asia/Kolkata\"}"
+            },
+            "url": "{{baseUrl}}/forms/{{formId}}/schedules"
+          }
+        }
+      ]
+    }
+  ]
+}

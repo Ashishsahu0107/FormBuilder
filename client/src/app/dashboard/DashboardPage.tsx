@@ -1,465 +1,411 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { formsService } from "@/features/form-builder/services/forms.service";
-import { templatesService } from "@/features/templates/services/templates.service";
-import { useAuth } from "@/lib/auth/AuthContext";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { EmptyState } from "@/components/ui/empty-state";
-import { Badge } from "@/components/ui/badge";
-import {
-  Plus,
-  Eye,
-  Trash,
-  Inbox,
-  Share2,
-  Layers,
-  CheckCircle,
   FileText,
-  ArrowRight,
+  CheckCircle2,
+  FileEdit,
+  Inbox,
+  Plus,
+  ArrowUpRight,
+  Clock,
+  Activity,
+  Eye,
+  Share2,
 } from "lucide-react";
+import {
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+} from "recharts";
+import { DashboardLayout } from "@/features/dashboard/components/DashboardLayout";
+import { dashboardService } from "@/features/dashboard/services/dashboard.service";
+import { CreateFormDialog } from "@/features/dashboard/components/CreateFormDialog";
 import { ShareDialog } from "@/features/form-builder/components/ShareDialog";
-import { DeleteFormModal } from "@/features/form-builder/components/DeleteFormModal";
-import { toast } from "react-hot-toast";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
 
 export function DashboardPage() {
-  const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const [statusFilter, setStatusFilter] = useState("ALL");
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [newTitle, setNewTitle] = useState("");
-  const [paperSize, setPaperSize] = useState<"A4" | "A3">("A4");
+  const [period, setPeriod] = useState<"daily" | "weekly" | "monthly">("daily");
+  const [createOpen, setCreateOpen] = useState(false);
   const [shareSlug, setShareSlug] = useState<string | null>(null);
 
-  // Delete Modal state
-  const [formToDelete, setFormToDelete] = useState<any>(null);
-
-  // View Modal state
-  const [formToView, setFormToView] = useState<any>(null);
-
-  const { data: templatesData } = useQuery({
-    queryKey: ["templates", user?.id],
-    queryFn: () => templatesService.getAll(),
-    enabled: statusFilter === "TEMPLATES",
+  const {
+    data: overviewRes,
+    isLoading: overviewLoading,
+    isError: overviewError,
+  } = useQuery({
+    queryKey: ["dashboard-overview"],
+    queryFn: () => dashboardService.getOverview(),
   });
 
-  const isAdminView =
-    user?.role === "ADMIN" && ["PENDING", "APPROVED"].includes(statusFilter);
+  const { data: analyticsRes, isLoading: analyticsLoading } = useQuery({
+    queryKey: ["dashboard-analytics", period],
+    queryFn: () => dashboardService.getAnalytics(period),
+  });
 
-  const { data, refetch } = useQuery({
-    queryKey: ["forms", statusFilter, user?.id],
-    queryFn: () => {
-      const params: any = {};
-      if (isAdminView) {
-        params.adminView = true;
-        params.status =
-          statusFilter === "PENDING" ? "UNDER_REVIEW" : "APPROVED";
-      } else if (statusFilter !== "ALL") {
-        params.status = statusFilter;
-      }
-      return formsService.getAll(params);
+  const { data: recentFormsRes, isLoading: recentLoading } = useQuery({
+    queryKey: ["dashboard-recent-forms"],
+    queryFn: () => dashboardService.getRecentForms(5),
+  });
+
+  const { data: activitiesRes, isLoading: activitiesLoading } = useQuery({
+    queryKey: ["dashboard-activities"],
+    queryFn: () => dashboardService.getActivities(8),
+  });
+
+  const overview = overviewRes?.data.data;
+  const series = analyticsRes?.data.data.series || [];
+  const recentForms = recentFormsRes?.data.data || [];
+  const activities = activitiesRes?.data.data || [];
+
+  const statCards = [
+    {
+      label: "Total Forms",
+      value: overview?.totalForms ?? 0,
+      icon: FileText,
+      color: "text-blue-600 bg-blue-50",
     },
-    enabled: statusFilter !== "TEMPLATES",
-  });
-
-  const handleUseTemplate = async (template: any) => {
-    try {
-      const res = await formsService.create({
-        title: template.title + " (Copy)",
-        schema: template.schema,
-      });
-      navigate(`/forms/${res.data.data.id}/builder`);
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const handleCreate = async () => {
-    if (!newTitle) return;
-    try {
-      const res = await formsService.create({
-        title: newTitle,
-        schema: { paperSize, elements: [] },
-      });
-      setIsCreateOpen(false);
-      navigate(`/forms/${res.data.data.id}/builder`);
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const handleDelete = async (formId: string) => {
-    await formsService.delete(formId);
-    refetch();
-  };
-
-  const handleApprove = async (formId: string) => {
-    try {
-      await formsService.approve(formId);
-      toast.success("Form approved successfully!");
-      refetch();
-    } catch (err) {
-      console.error(err);
-      toast.error("Failed to approve form");
-    }
-  };
+    {
+      label: "Published Forms",
+      value: overview?.publishedForms ?? 0,
+      icon: CheckCircle2,
+      color: "text-emerald-600 bg-emerald-50",
+    },
+    {
+      label: "Draft Forms",
+      value: overview?.draftForms ?? 0,
+      icon: FileEdit,
+      color: "text-amber-600 bg-amber-50",
+    },
+    {
+      label: "Total Submissions",
+      value: overview?.totalSubmissions ?? 0,
+      icon: Inbox,
+      color: "text-purple-600 bg-purple-50",
+    },
+  ];
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="bg-white border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <h1 className="text-xl font-bold text-gray-900">
-            Form Builder Dashboard
-          </h1>
-          <div className="flex items-center gap-4">
-            <span className="text-sm text-gray-500">Welcome, {user?.name}</span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate("/template-editor")}
-              className="gap-2 border-purple-200 text-purple-700 hover:bg-purple-50"
-            >
-              <Layers className="h-4 w-4" /> Template Editor
-            </Button>
-            <Button variant="outline" size="sm" onClick={logout}>
-              Logout
-            </Button>
+    <DashboardLayout title="Overview">
+      <div className="space-y-6">
+        {/* Welcome Banner */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-xl font-bold text-gray-900">
+              Dashboard Overview
+            </h2>
+            <p className="text-sm text-gray-500">
+              Real-time metrics across your forms and submissions.
+            </p>
           </div>
-        </div>
-      </header>
-
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="flex justify-between items-center mb-6">
-          <Tabs value={statusFilter} onValueChange={setStatusFilter}>
-            <TabsList>
-              {user?.role === "ADMIN" ? (
-                <>
-                  <TabsTrigger value="PENDING">Pending Approvals</TabsTrigger>
-                  <TabsTrigger value="APPROVED">Approved Forms</TabsTrigger>
-                  <TabsTrigger value="ALL">My Forms</TabsTrigger>
-                </>
-              ) : (
-                <>
-                  <TabsTrigger value="ALL">All Forms</TabsTrigger>
-                  <TabsTrigger value="DRAFT">Drafts</TabsTrigger>
-                  <TabsTrigger value="PUBLISHED">Published</TabsTrigger>
-                  <TabsTrigger value="ACTIVE">Active</TabsTrigger>
-                </>
-              )}
-              <TabsTrigger value="TEMPLATES">Templates</TabsTrigger>
-            </TabsList>
-          </Tabs>
-
-          <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-            <DialogTrigger asChild>
-              <Button className="gap-2">
-                <Plus className="h-4 w-4" /> Create Form
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-xl bg-white rounded-3xl p-0 overflow-hidden border-0 shadow-2xl">
-              <div className="p-8">
-                <DialogHeader className="mb-8 flex flex-row items-center gap-4">
-                  <div className="flex items-center justify-center w-14 h-14 rounded-full bg-blue-100 shrink-0">
-                    <FileText className="w-6 h-6 text-blue-600 fill-blue-600" />
-                  </div>
-                  <div className="space-y-1 text-left pt-1">
-                    <DialogTitle className="text-2xl font-bold text-gray-900">
-                      Create New Form
-                    </DialogTitle>
-                    <p className="text-sm text-gray-500">
-                      Set up your form details and get started.
-                    </p>
-                  </div>
-                </DialogHeader>
-                <div className="space-y-6">
-                  <div className="space-y-2">
-                    <label className="text-sm font-bold text-gray-800">
-                      Form Title <span className="text-red-500">*</span>
-                    </label>
-                    <Input
-                      value={newTitle}
-                      onChange={(e) => setNewTitle(e.target.value)}
-                      placeholder="e.g. Admission Form 2026"
-                      className="h-12 border-2 border-blue-200 focus-visible:border-blue-400 focus-visible:ring-4 focus-visible:ring-blue-100 rounded-xl transition-all text-base text-gray-900"
-                    />
-                  </div>
-
-                  <div className="space-y-3">
-                    <label className="text-sm font-bold text-gray-800">
-                      Paper Size
-                    </label>
-                    <div className="grid grid-cols-2 gap-4">
-                      {/* A4 Card */}
-                      <label
-                        className={`relative flex flex-row items-start gap-4 p-4 cursor-pointer rounded-xl border-2 transition-all ${
-                          paperSize === "A4"
-                            ? "border-blue-500 bg-blue-50/50"
-                            : "border-gray-200 hover:border-gray-300"
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="paperSize"
-                          value="A4"
-                          checked={paperSize === "A4"}
-                          onChange={() => setPaperSize("A4")}
-                          className="sr-only"
-                        />
-                        <div
-                          className={`mt-0.5 flex items-center justify-center w-5 h-5 rounded-full border-2 shrink-0 ${
-                            paperSize === "A4"
-                              ? "border-blue-600"
-                              : "border-gray-300"
-                          }`}
-                        >
-                          {paperSize === "A4" && (
-                            <div className="w-2.5 h-2.5 rounded-full bg-blue-600" />
-                          )}
-                        </div>
-                        <div className="space-y-1">
-                          <h4 className="text-sm font-bold text-gray-900">
-                            A4
-                          </h4>
-                          <div className="text-xs text-gray-500 space-y-0.5">
-                            <p>210 Ãƒâ€” 297 mm</p>
-                            <p>Standard size, widely used</p>
-                          </div>
-                        </div>
-                      </label>
-
-                      {/* A3 Card */}
-                      <label
-                        className={`relative flex flex-row items-start gap-4 p-4 cursor-pointer rounded-xl border-2 transition-all ${
-                          paperSize === "A3"
-                            ? "border-gray-300 bg-gray-50/50"
-                            : "border-gray-200 hover:border-gray-300"
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="paperSize"
-                          value="A3"
-                          checked={paperSize === "A3"}
-                          onChange={() => setPaperSize("A3")}
-                          className="sr-only"
-                        />
-                        <div
-                          className={`mt-0.5 flex items-center justify-center w-5 h-5 rounded-full border-2 shrink-0 ${
-                            paperSize === "A3"
-                              ? "border-gray-500"
-                              : "border-gray-300"
-                          }`}
-                        >
-                          {paperSize === "A3" && (
-                            <div className="w-2.5 h-2.5 rounded-full bg-gray-500" />
-                          )}
-                        </div>
-                        <div className="space-y-1">
-                          <h4 className="text-sm font-bold text-gray-900">
-                            A3
-                          </h4>
-                          <div className="text-xs text-gray-500 space-y-0.5">
-                            <p>297 Ãƒâ€” 420 mm</p>
-                            <p>Larger space for detailed forms</p>
-                          </div>
-                        </div>
-                      </label>
-                    </div>
-                  </div>
-
-                  <div className="pt-2 flex items-center justify-end gap-3 mt-4">
-                    <Button
-                      variant="outline"
-                      onClick={() => setIsCreateOpen(false)}
-                      className="px-6 py-2.5 h-auto font-medium text-gray-600 rounded-lg hover:bg-gray-50 border-gray-200"
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      onClick={handleCreate}
-                      className="px-6 py-2.5 h-auto bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg gap-2 shadow-sm shadow-blue-200 transition-all"
-                    >
-                      Create & Open Builder <ArrowRight className="w-4 h-4" />
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </DialogContent>
-          </Dialog>
+          <Button
+            onClick={() => setCreateOpen(true)}
+            className="gap-2 bg-blue-600 hover:bg-blue-700 text-white self-start sm:self-auto"
+          >
+            <Plus className="w-4 h-4" /> Create Form
+          </Button>
         </div>
 
-        {statusFilter === "TEMPLATES" ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {(templatesData?.data.data || []).map((t: any) => (
-              <div
-                key={t.id}
-                className="bg-white border border-gray-200 rounded-lg p-6 shadow-sm hover:shadow-md transition"
-              >
-                <h3 className="font-bold text-lg text-gray-900">{t.title}</h3>
-                <p className="text-sm text-gray-500 mt-1 mb-4">
-                  {t.description || "No description"}
-                </p>
-                <Button
-                  onClick={() => handleUseTemplate(t)}
-                  className="w-full"
-                  variant="outline"
-                >
-                  Use Template
-                </Button>
-              </div>
-            ))}
-            {(templatesData?.data.data || []).length === 0 && (
-              <div className="col-span-1 md:col-span-3">
-                <EmptyState
-                  title="No Templates Found"
-                  description="There are no templates available in this category yet."
-                  icon={Layers}
-                />
-              </div>
-            )}
+        {/* KPI Cards */}
+        {overviewError ? (
+          <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">
+            Failed to load dashboard statistics. Please refresh the page.
           </div>
         ) : (
-          <div className="bg-white shadow rounded-lg overflow-x-auto overflow-y-hidden border border-gray-200">
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Form Name
-                  </th>
-                  {isAdminView && (
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Creator
-                    </th>
-                  )}
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Status
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Created
-                  </th>
-                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
-                {(data?.data.data || []).map((form: any) => (
-                  <tr key={form.id} className="hover:bg-gray-50">
-                    <td
-                      className="px-6 py-4 whitespace-nowrap cursor-pointer"
-                      onClick={() => navigate(`/forms/${form.id}/builder`)}
-                    >
-                      <div className="font-medium text-gray-900">
-                        {form.title}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {statCards.map((card) => {
+              const Icon = card.icon;
+              return (
+                <div
+                  key={card.label}
+                  className="bg-white rounded-xl border border-gray-200 p-5 shadow-xs"
+                >
+                  {overviewLoading ? (
+                    <div className="animate-pulse space-y-3">
+                      <div className="h-4 w-24 bg-gray-200 rounded" />
+                      <div className="h-8 w-16 bg-gray-200 rounded" />
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          {card.label}
+                        </p>
+                        <p className="text-2xl font-bold text-gray-900 mt-1">
+                          {card.value.toLocaleString()}
+                        </p>
                       </div>
-                      <div className="text-sm text-gray-500">/{form.slug}</div>
-                    </td>
-                    {isAdminView && (
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="text-sm text-gray-900">
-                          {form.user?.name}
+                      <div
+                        className={`w-11 h-11 rounded-xl flex items-center justify-center ${card.color}`}
+                      >
+                        <Icon className="w-5 h-5" />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Analytics Chart + Recent Activity */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Submissions Chart */}
+          <div className="lg:col-span-2 bg-white rounded-xl border border-gray-200 p-5 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+              <div>
+                <h3 className="text-base font-semibold text-gray-900">
+                  Submissions Trend
+                </h3>
+                <p className="text-xs text-gray-500">
+                  Submission volume grouped by {period} intervals
+                </p>
+              </div>
+              <div className="inline-flex rounded-lg border border-gray-200 p-0.5 bg-gray-50 self-start">
+                {(["daily", "weekly", "monthly"] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setPeriod(p)}
+                    className={`px-3 py-1 text-xs font-medium rounded-md capitalize transition-colors ${
+                      period === p
+                        ? "bg-white text-gray-900 shadow-xs"
+                        : "text-gray-500 hover:text-gray-800"
+                    }`}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="h-64 w-full">
+              {analyticsLoading ? (
+                <div className="h-full w-full bg-gray-100 animate-pulse rounded-lg" />
+              ) : series.length > 0 ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={series}>
+                    <defs>
+                      <linearGradient
+                        id="subGrad"
+                        x1="0"
+                        y1="0"
+                        x2="0"
+                        y2="1"
+                      >
+                        <stop
+                          offset="5%"
+                          stopColor="#2563eb"
+                          stopOpacity={0.25}
+                        />
+                        <stop
+                          offset="95%"
+                          stopColor="#2563eb"
+                          stopOpacity={0}
+                        />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                    <Tooltip />
+                    <Area
+                      type="monotone"
+                      dataKey="submissions"
+                      stroke="#2563eb"
+                      strokeWidth={2}
+                      fillOpacity={1}
+                      fill="url(#subGrad)"
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="h-full flex items-center justify-center text-sm text-gray-400">
+                  No submissions recorded in this period yet.
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Recent Activity */}
+          <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-xs flex flex-col">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-semibold text-gray-900 flex items-center gap-2">
+                <Activity className="w-4 h-4 text-blue-600" />
+                Recent Activity
+              </h3>
+            </div>
+
+            <div className="flex-1 space-y-3 overflow-y-auto max-h-64">
+              {activitiesLoading ? (
+                Array.from({ length: 4 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="h-10 bg-gray-100 rounded animate-pulse"
+                  />
+                ))
+              ) : activities.length > 0 ? (
+                activities.map((act) => (
+                  <div
+                    key={act.id}
+                    className="flex items-start gap-3 text-xs border-b border-gray-100 pb-2.5 last:border-0"
+                  >
+                    <div className="w-2 h-2 rounded-full bg-blue-500 mt-1.5 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-gray-800 font-medium">
+                        {act.action.replace(/_/g, " ")}
+                      </p>
+                      {act.details && typeof act.details.title === "string" && (
+                        <p className="text-gray-500 truncate">
+                          {act.details.title}
+                        </p>
+                      )}
+                      <p className="text-[11px] text-gray-400 mt-0.5 flex items-center gap-1">
+                        <Clock className="w-3 h-3" />
+                        {new Date(act.createdAt).toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="text-xs text-gray-400 text-center py-8">
+                  No recent activity logged.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Recent Forms Table */}
+        <div className="bg-white rounded-xl border border-gray-200 shadow-xs overflow-hidden">
+          <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+            <h3 className="text-base font-semibold text-gray-900">
+              Recent Forms
+            </h3>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => navigate("/forms")}
+              className="text-xs text-blue-600 gap-1"
+            >
+              View All <ArrowUpRight className="w-3.5 h-3.5" />
+            </Button>
+          </div>
+
+          {recentLoading ? (
+            <div className="p-6 space-y-3">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="h-10 bg-gray-100 rounded animate-pulse"
+                />
+              ))}
+            </div>
+          ) : recentForms.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-gray-200">
+                <thead className="bg-gray-50">
+                  <tr>
+                    <th className="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                      Form
+                    </th>
+                    <th className="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                      Status
+                    </th>
+                    <th className="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                      Responses
+                    </th>
+                    <th className="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                      Updated
+                    </th>
+                    <th className="px-5 py-3 text-right text-xs font-medium text-gray-500 uppercase">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-200 bg-white">
+                  {recentForms.map((form) => (
+                    <tr key={form.id} className="hover:bg-gray-50">
+                      <td
+                        className="px-5 py-3.5 cursor-pointer"
+                        onClick={() => navigate(`/forms/${form.id}/builder`)}
+                      >
+                        <div className="text-sm font-medium text-gray-900">
+                          {form.title}
                         </div>
-                        <div className="text-xs text-gray-500">
-                          {form.user?.email}
+                        <div className="text-xs text-gray-400">
+                          /{form.slug}
                         </div>
                       </td>
-                    )}
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <Badge
-                        variant={
-                          form.status === "ACTIVE"
-                            ? "default"
-                            : form.status === "DRAFT"
-                              ? "secondary"
-                              : "outline"
-                        }
-                      >
-                        {form.status}
-                      </Badge>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                      {new Date(form.createdAt).toLocaleDateString()}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                      <div className="flex items-center justify-end gap-2">
-                        {isAdminView && statusFilter === "PENDING" && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleApprove(form.id)}
-                            className="mr-2 border-green-200 text-green-700 hover:bg-green-50 gap-2"
-                          >
-                            <CheckCircle className="h-4 w-4" /> Approve
-                          </Button>
-                        )}
-                        {form.status === "ACTIVE" && (
+                      <td className="px-5 py-3.5">
+                        <Badge variant="outline" className="text-xs">
+                          {form.status.replace(/_/g, " ")}
+                        </Badge>
+                      </td>
+                      <td className="px-5 py-3.5 text-sm text-gray-600">
+                        {form.submissionCount}
+                      </td>
+                      <td className="px-5 py-3.5 text-xs text-gray-500">
+                        {new Date(form.updatedAt).toLocaleDateString()}
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          {form.status === "ACTIVE" && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => setShareSlug(form.slug)}
+                              title="Share"
+                            >
+                              <Share2 className="w-4 h-4 text-emerald-600" />
+                            </Button>
+                          )}
                           <Button
                             variant="ghost"
                             size="icon"
-                            onClick={() => setShareSlug(form.slug)}
-                            title="Share Form"
+                            onClick={() =>
+                              navigate(`/forms/${form.id}/submissions`)
+                            }
+                            title="Submissions"
                           >
-                            <Share2 className="h-4 w-4 text-green-600" />
+                            <Inbox className="w-4 h-4" />
                           </Button>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() =>
-                            navigate(`/forms/${form.id}/submissions`)
-                          }
-                          title="View Submissions"
-                        >
-                          <Inbox className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => setFormToView(form)}
-                          title="Preview Form"
-                        >
-                          <Eye className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="text-red-500 hover:text-red-700"
-                          onClick={() => setFormToDelete(form)}
-                        >
-                          <Trash className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {(data?.data.data || []).length === 0 && (
-              <EmptyState
-                title="No Forms Found"
-                description={
-                  statusFilter === "ALL"
-                    ? "You haven't created any forms yet. Click 'Create Form' to get started."
-                    : "No forms match the current filter."
-                }
-                actionLabel={statusFilter === "ALL" ? "Create Form" : undefined}
-                onAction={() => setIsCreateOpen(true)}
-              />
-            )}
-          </div>
-        )}
-      </main>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() =>
+                              navigate(`/forms/${form.id}/preview`)
+                            }
+                            title="Preview"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <EmptyState
+              title="No Forms Yet"
+              description="Create your first form to start collecting responses."
+              actionLabel="Create Form"
+              onAction={() => setCreateOpen(true)}
+            />
+          )}
+        </div>
+      </div>
 
-      {/* Share Modal */}
+      <CreateFormDialog open={createOpen} onOpenChange={setCreateOpen} />
       {shareSlug && (
         <ShareDialog
           formSlug={shareSlug}
@@ -467,35 +413,6 @@ export function DashboardPage() {
           onClose={() => setShareSlug(null)}
         />
       )}
-
-      {/* Delete Confirmation Modal */}
-      <DeleteFormModal
-        form={formToDelete}
-        isOpen={!!formToDelete}
-        onClose={() => setFormToDelete(null)}
-        onConfirm={handleDelete}
-      />
-
-      {/* View Form Modal */}
-      <Dialog
-        open={!!formToView}
-        onOpenChange={(open) => !open && setFormToView(null)}
-      >
-        <DialogContent className="max-w-4xl h-[80vh] flex flex-col p-0">
-          <DialogHeader className="px-6 py-4 border-b shrink-0">
-            <DialogTitle>Preview: {formToView?.title}</DialogTitle>
-          </DialogHeader>
-          <div className="flex-1 bg-gray-100 overflow-hidden relative">
-            {formToView && (
-              <iframe
-                src={`/forms/${formToView.slug}`}
-                className="w-full h-full border-0"
-                title="Form Preview"
-              />
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
-    </div>
+    </DashboardLayout>
   );
 }

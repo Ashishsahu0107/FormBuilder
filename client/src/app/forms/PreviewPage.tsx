@@ -1,48 +1,81 @@
-import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
-import { formsService } from "@/features/form-builder/services/forms.service";
+import { useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
+import { useFormQuery } from "@/features/form-builder/hooks/useFormQuery";
+import { printService } from "@/features/form-builder/services/print.service";
 import { FormRenderer } from "@/features/form-builder/components/FormRenderer";
+import { PrintableFormDocument } from "@/features/form-builder/components/print/PrintableFormDocument";
+import { mergeThemeConfig } from "@/features/form-builder/constants/themes";
+import {
+  mergePrintSettings,
+  getPaperDimensionsPx,
+} from "@/features/form-builder/constants/paper-sizes";
+import { buildBackgroundStyle } from "@/features/form-builder/utils/theme-tokens";
 import type { FormSchema } from "@/features/form-builder/types/schema";
-import { Monitor, Smartphone, Tablet } from "lucide-react";
+import {
+  ArrowLeft,
+  Monitor,
+  Smartphone,
+  Tablet,
+  Printer,
+  Download,
+  FileText,
+  PenLine,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 export function PreviewPage() {
   const { id } = useParams<{ id: string }>();
-  const [schema, setSchema] = useState<FormSchema | null>(null);
-  const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
+  const { data: form, isLoading: loading } = useFormQuery(id);
+
   const [device, setDevice] = useState<"desktop" | "tablet" | "mobile">(
     "desktop",
   );
+  const [viewMode, setViewMode] = useState<
+    "online" | "paper-fill" | "print-blank" | "print-filled"
+  >("online");
+  const [sharedAnswers, setSharedAnswers] = useState<Record<string, unknown>>(
+    {},
+  );
+  const [exporting, setExporting] = useState(false);
 
-  useEffect(() => {
-    async function loadForm() {
-      if (!id) return;
-      try {
-        const res = await formsService.getById(id);
-        if (res.data.data.currentVersion) {
-          setSchema(res.data.data.currentVersion.schema);
-        }
-      } catch (err: any) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadForm();
-  }, [id]);
+  const version =
+    form?.currentVersion ||
+    (form && typeof form.currentVersionId === "object"
+      ? (form.currentVersionId as any)
+      : null);
+  const schema: FormSchema | null = version?.schema || null;
+  const formSlug = form?.slug || "form";
+  const rawTheme = form?.themeConfig || version?.schema?.settings?.themeConfig;
+  const themeConfig = rawTheme ? mergeThemeConfig(rawTheme as any) : null;
+  const schemaPaper = version?.schema?.settings?.paperLayout;
+  const printSettings = mergePrintSettings({
+    ...(schemaPaper?.paperSize ? { paperSize: schemaPaper.paperSize } : {}),
+    ...(schemaPaper?.orientation ? { orientation: schemaPaper.orientation } : {}),
+    ...(schemaPaper?.customWidth ? { customWidth: schemaPaper.customWidth } : {}),
+    ...(schemaPaper?.customHeight ? { customHeight: schemaPaper.customHeight } : {}),
+    ...(schemaPaper?.margins ? { margins: schemaPaper.margins } : {}),
+    ...(form?.printSettings || {}),
+  });
 
-  if (loading)
+  if (loading) {
     return (
       <div className="flex h-screen items-center justify-center">
         Loading preview...
       </div>
     );
-  if (!schema)
+  }
+  if (!schema) {
     return (
       <div className="flex h-screen items-center justify-center">
         No schema found
       </div>
     );
+  }
 
+  const theme = themeConfig || mergeThemeConfig(null);
+  const dims = getPaperDimensionsPx(printSettings);
   const deviceWidth =
     device === "mobile"
       ? "max-w-[375px]"
@@ -50,36 +83,212 @@ export function PreviewPage() {
         ? "max-w-[768px]"
         : "max-w-4xl";
 
+  const handleExportPdf = async () => {
+    if (!id) return;
+    setExporting(true);
+    try {
+      const pdfMode = viewMode === "print-blank" ? "blank" : "filled";
+      await printService.exportPdf(
+        id,
+        {
+          mode: pdfMode,
+          answers: pdfMode === "filled" ? sharedAnswers : undefined,
+          printSettings,
+        },
+        `${formSlug}-${pdfMode}.pdf`,
+      );
+      toast.success("PDF downloaded");
+    } catch {
+      toast.error("Failed to export PDF");
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-100 flex flex-col">
-      <header className="bg-white border-b border-gray-200 h-14 flex items-center justify-center gap-2">
-        <button
-          onClick={() => setDevice("desktop")}
-          className={`p-2 rounded ${device === "desktop" ? "bg-gray-100" : ""}`}
+      <style>{`
+        @media print {
+          @page {
+            size: ${dims.widthMm}mm ${dims.heightMm}mm;
+            margin: 0;
+          }
+        }
+      `}</style>
+
+      <header className="no-print bg-white border-b border-gray-200 h-14 px-4 flex items-center justify-between gap-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => navigate(`/forms/${id}/builder`)}
+          className="gap-1.5"
         >
-          <Monitor className="w-5 h-5 text-gray-600" />
-        </button>
-        <button
-          onClick={() => setDevice("tablet")}
-          className={`p-2 rounded ${device === "tablet" ? "bg-gray-100" : ""}`}
-        >
-          <Tablet className="w-5 h-5 text-gray-600" />
-        </button>
-        <button
-          onClick={() => setDevice("mobile")}
-          className={`p-2 rounded ${device === "mobile" ? "bg-gray-100" : ""}`}
-        >
-          <Smartphone className="w-5 h-5 text-gray-600" />
-        </button>
+          <ArrowLeft className="w-4 h-4" />
+          <span className="hidden sm:inline">Back to Builder</span>
+        </Button>
+
+        {/* Online vs Paper Fill vs Print Preview Mode Switcher */}
+        <div className="flex items-center bg-gray-100 p-0.5 rounded-lg text-xs">
+          <button
+            type="button"
+            onClick={() => setViewMode("online")}
+            className={`px-2.5 py-1 rounded-md font-medium flex items-center gap-1 ${
+              viewMode === "online"
+                ? "bg-white text-gray-900 shadow-xs"
+                : "text-gray-600"
+            }`}
+          >
+            <Monitor className="w-3.5 h-3.5" />
+            Online
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("paper-fill")}
+            className={`px-2.5 py-1 rounded-md font-medium flex items-center gap-1 ${
+              viewMode === "paper-fill"
+                ? "bg-white text-gray-900 shadow-xs"
+                : "text-gray-600"
+            }`}
+          >
+            <PenLine className="w-3.5 h-3.5" />
+            Paper Fill
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("print-blank")}
+            className={`px-2.5 py-1 rounded-md font-medium flex items-center gap-1 ${
+              viewMode === "print-blank"
+                ? "bg-white text-gray-900 shadow-xs"
+                : "text-gray-600"
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            Blank Print
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("print-filled")}
+            className={`px-2.5 py-1 rounded-md font-medium flex items-center gap-1 ${
+              viewMode === "print-filled"
+                ? "bg-white text-gray-900 shadow-xs"
+                : "text-gray-600"
+            }`}
+          >
+            <Printer className="w-3.5 h-3.5" />
+            Filled Print
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {viewMode === "online" ? (
+            <div className="hidden md:flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setDevice("desktop")}
+                className={`p-1.5 rounded ${device === "desktop" ? "bg-gray-100" : ""}`}
+              >
+                <Monitor className="w-4 h-4 text-gray-600" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setDevice("tablet")}
+                className={`p-1.5 rounded ${device === "tablet" ? "bg-gray-100" : ""}`}
+              >
+                <Tablet className="w-4 h-4 text-gray-600" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setDevice("mobile")}
+                className={`p-1.5 rounded ${device === "mobile" ? "bg-gray-100" : ""}`}
+              >
+                <Smartphone className="w-4 h-4 text-gray-600" />
+              </button>
+            </div>
+          ) : (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => window.print()}
+                className="gap-1.5 h-8 text-xs"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Print
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleExportPdf}
+                disabled={exporting}
+                className="gap-1.5 h-8 text-xs bg-blue-600 hover:bg-blue-700 text-white"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {exporting ? "Exporting..." : "PDF"}
+              </Button>
+            </>
+          )}
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => navigate(`/forms/${id}/print-designer`)}
+            className="hidden sm:inline-flex h-8 text-xs"
+          >
+            Print Designer
+          </Button>
+        </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto p-8 flex justify-center">
-        <div
-          className={`w-full ${deviceWidth} bg-white shadow-xl rounded-xl min-h-[600px] p-8 transition-all duration-300`}
+      {viewMode === "online" ? (
+        <main
+          className="flex-1 overflow-y-auto p-6 sm:p-10 flex justify-center relative"
+          style={buildBackgroundStyle(theme)}
         >
-          <FormRenderer schema={schema} mode="preview" />
-        </div>
-      </main>
+          <div
+            className={`relative z-10 w-full ${
+              device === "desktop" && schema.settings?.paperLayout?.enabled
+                ? ""
+                : deviceWidth
+            } shadow-xl rounded-xl h-fit p-6 sm:p-8 transition-all duration-300`}
+            style={{
+              backgroundColor: theme.colors.surface,
+              maxWidth:
+                device === "desktop" && schema.settings?.paperLayout?.enabled
+                  ? `${dims.widthPx}px`
+                  : undefined,
+            }}
+          >
+            <FormRenderer
+              schema={schema}
+              themeConfig={theme}
+              mode="preview"
+              initialValues={sharedAnswers}
+              onSubmit={async (vals) => {
+                setSharedAnswers(vals);
+                toast.success("Preview answers captured (switch to Paper Fill or Filled Print to see them!)");
+              }}
+            />
+          </div>
+        </main>
+      ) : (
+        <main className="flex-1 overflow-y-auto p-6 sm:p-10 flex justify-center bg-gray-100">
+          <PrintableFormDocument
+            schema={schema}
+            printSettings={printSettings}
+            mode={
+              viewMode === "paper-fill"
+                ? "fill"
+                : viewMode === "print-blank"
+                  ? "blank"
+                  : "filled"
+            }
+            answers={sharedAnswers}
+            onChange={(fieldId, val) =>
+              setSharedAnswers((prev) => ({ ...prev, [fieldId]: val }))
+            }
+            zoom={0.9}
+          />
+        </main>
+      )}
     </div>
   );
 }

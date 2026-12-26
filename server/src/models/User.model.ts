@@ -1,13 +1,28 @@
-import mongoose, { Schema, Document } from "mongoose";
+import mongoose, { Schema } from "mongoose";
 import { v4 as uuidv4 } from "uuid";
+
+export type UserRole =
+  | "SUPER_ADMIN"
+  | "ADMIN"
+  | "SUPPORT_ADMIN"
+  | "FINANCE_ADMIN"
+  | "FORM_BUILDER"
+  | "APPROVER"
+  | "VIEWER"
+  | "USER";
 
 export interface IUser {
   _id: string;
   email: string;
   password?: string;
   name: string;
-  role: "SUPER_ADMIN" | "ADMIN" | "FORM_BUILDER" | "APPROVER" | "VIEWER";
+  role: UserRole;
+  workspaceId: string;
+  planId?: string;
   isActive: boolean;
+  isSuspended: boolean;
+  lastLoginAt?: Date;
+  deletedAt?: Date;
   resetToken?: string;
   resetTokenExpiry?: Date;
   createdAt: Date;
@@ -22,10 +37,24 @@ const userSchema = new Schema<IUser>(
     name: { type: String, required: true },
     role: {
       type: String,
-      enum: ["SUPER_ADMIN", "ADMIN", "FORM_BUILDER", "APPROVER", "VIEWER"],
+      enum: [
+        "SUPER_ADMIN",
+        "ADMIN",
+        "SUPPORT_ADMIN",
+        "FINANCE_ADMIN",
+        "FORM_BUILDER",
+        "APPROVER",
+        "VIEWER",
+        "USER",
+      ],
       default: "FORM_BUILDER",
     },
+    workspaceId: { type: String, default: "default", index: true },
+    planId: { type: String, ref: "Plan" },
     isActive: { type: Boolean, default: true },
+    isSuspended: { type: Boolean, default: false, index: true },
+    lastLoginAt: { type: Date },
+    deletedAt: { type: Date },
     resetToken: { type: String },
     resetTokenExpiry: { type: Date },
   },
@@ -34,7 +63,7 @@ const userSchema = new Schema<IUser>(
     toJSON: {
       virtuals: true,
       versionKey: false,
-      transform: (doc: any, ret: any) => {
+      transform: (_doc: any, ret: any) => {
         ret.id = ret._id;
         delete ret._id;
         delete ret.password;
@@ -42,5 +71,7 @@ const userSchema = new Schema<IUser>(
     },
   },
 );
+
+userSchema.index({ role: 1, isActive: 1, isSuspended: 1 });
 
 export const User = mongoose.model<IUser>("User", userSchema);

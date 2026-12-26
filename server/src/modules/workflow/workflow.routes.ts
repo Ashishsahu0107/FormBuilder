@@ -1,4 +1,6 @@
 import { Router, Request, Response } from "express";
+import QRCode from "qrcode";
+import { v4 as uuidv4 } from "uuid";
 import { Form } from "@/models/Form.model";
 import { FormVersion } from "@/models/FormVersion.model";
 import { FormApproval } from "@/models/FormApproval.model";
@@ -9,6 +11,7 @@ import {
   authorize,
 } from "@/middleware/auth.middleware";
 import { sendSuccess, sendError } from "@/utils/response";
+import { dispatchFormLifecycleWebhook } from "@/utils/automation-dispatcher";
 
 const router = Router({ mergeParams: true });
 
@@ -93,10 +96,10 @@ router.post(
         formId: form.id,
         versionId: version.id,
         action: "APPROVED",
-        comment: req.body.comment,
+        comment: req.body?.comment,
         by: req.user!.id,
       });
-      await logAction(form.id, "APPROVE", req.user!.id, req.body.comment);
+      await logAction(form.id, "APPROVE", req.user!.id, req.body?.comment);
 
       return sendSuccess(res, null, "Form approved");
     } catch (error) {
@@ -113,7 +116,7 @@ router.post(
   authorize("SUPER_ADMIN", "ADMIN", "APPROVER"),
   async (req: AuthRequest, res: Response) => {
     try {
-      if (!req.body.comment)
+      if (!req.body?.comment)
         return sendError(res, "Comment is required for rejection", 400);
 
       const form = await Form.findOne({ _id: req.params.id, deletedAt: null });
@@ -150,28 +153,214 @@ router.post(
 router.post(
   "/:id/publish",
   authenticate,
-  authorize("SUPER_ADMIN", "ADMIN"),
   async (req: AuthRequest, res: Response) => {
     try {
       const form = await Form.findOne({ _id: req.params.id, deletedAt: null });
       if (!form) return sendError(res, "Form not found", 404);
 
+      const isAdmin =
+        req.user!.role === "SUPER_ADMIN" || req.user!.role === "ADMIN";
+      if (!isAdmin && form.createdBy.toString() !== req.user!.id) {
+        return sendError(res, "Unauthorized to publish this form", 403);
+      }
+
       const version = await FormVersion.findOne({ _id: form.currentVersionId });
-      if (!version || version.status !== "APPROVED")
-        return sendError(res, "Only APPROVED versions can be published", 400);
+      if (!version) return sendError(res, "Form version not found", 404);
+
+      const totalFields = (version.schema?.sections || []).reduce(
+        (sum: number, s: any) => sum + (s.fields?.length || 0),
+        0,
+      );
+      if (totalFields === 0) {
+        return sendError(
+          res,
+          "Cannot publish an empty form. Add at least one field first.",
+          400,
+        );
+      }
+
+      const {
+        maxResponses,
+        expiresAt,
+        scheduledAt,
+        isPaused,
+        publishingSettings,
+      } = req.body || {};
+
+      if (!form.publicId) {
+        form.publicId = uuidv4().slice(0, 8);
+      }
+      if (maxResponses !== undefined) {
+        form.maxResponses = maxResponses ? Number(maxResponses) : undefined;
+      }
+      if (expiresAt !== undefined) {
+        form.expiresAt = expiresAt ? new Date(expiresAt) : undefined;
+      }
+      if (scheduledAt !== undefined) {
+        form.scheduledAt = scheduledAt ? new Date(scheduledAt) : undefined;
+      }
+      if (isPaused !== undefined) form.isPaused = Boolean(isPaused);
+      if (publishingSettings && typeof publishingSettings === "object") {
+        form.publishingSettings = {
+          ...(form.publishingSettings || {}),
+          ...publishingSettings,
+        };
+      }
+
+      const isScheduledFuture =
+        form.scheduledAt && form.scheduledAt.getTime() > Date.now();
 
       version.status = "PUBLISHED";
       version.publishedAt = new Date();
       await version.save();
 
-      form.status = "PUBLISHED";
+      form.status = isScheduledFuture ? "PUBLISHED" : "ACTIVE";
+      form.publishedAt = new Date();
+      if (!isScheduledFuture) form.isPaused = false;
       await form.save();
 
       await logAction(form.id, "PUBLISH", req.user!.id);
-      return sendSuccess(res, null, "Form published successfully");
+      if (!isScheduledFuture) {
+        dispatchFormLifecycleWebhook(form, "form.published");
+      }
+      return sendSuccess(
+        res,
+        form,
+        isScheduledFuture
+          ? "Form scheduled for publishing"
+          : "Form published and active",
+      );
     } catch (error) {
       console.error("[POST /workflow/publish]", error);
       return sendError(res, "Failed to publish form");
+    }
+  },
+);
+
+// POST /api/forms/:id/unpublish
+router.post(
+  "/:id/unpublish",
+  authenticate,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const form = await Form.findOne({ _id: req.params.id, deletedAt: null });
+      if (!form) return sendError(res, "Form not found", 404);
+
+      const isAdmin =
+        req.user!.role === "SUPER_ADMIN" || req.user!.role === "ADMIN";
+      if (!isAdmin && form.createdBy.toString() !== req.user!.id) {
+        return sendError(res, "Unauthorized", 403);
+      }
+
+      form.status = "DEACTIVATED";
+      form.isPaused = true;
+      await form.save();
+
+      await logAction(form.id, "UNPUBLISH", req.user!.id);
+      dispatchFormLifecycleWebhook(form, "form.closed");
+      return sendSuccess(res, form, "Form unpublished");
+    } catch {
+      return sendError(res, "Failed to unpublish form");
+    }
+  },
+);
+
+// POST /api/forms/:id/republish
+router.post(
+  "/:id/republish",
+  authenticate,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const form = await Form.findOne({ _id: req.params.id, deletedAt: null });
+      if (!form) return sendError(res, "Form not found", 404);
+
+      const isAdmin =
+        req.user!.role === "SUPER_ADMIN" || req.user!.role === "ADMIN";
+      if (!isAdmin && form.createdBy.toString() !== req.user!.id) {
+        return sendError(res, "Unauthorized", 403);
+      }
+
+      form.status = "ACTIVE";
+      form.isPaused = false;
+      form.publishedAt = form.publishedAt || new Date();
+      await form.save();
+
+      await logAction(form.id, "REPUBLISH", req.user!.id);
+      return sendSuccess(res, form, "Form republished");
+    } catch {
+      return sendError(res, "Failed to republish form");
+    }
+  },
+);
+
+// PATCH /api/forms/:id/publishing-settings
+router.patch(
+  "/:id/publishing-settings",
+  authenticate,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const form = await Form.findOne({ _id: req.params.id, deletedAt: null });
+      if (!form) return sendError(res, "Form not found", 404);
+
+      const isAdmin =
+        req.user!.role === "SUPER_ADMIN" || req.user!.role === "ADMIN";
+      if (!isAdmin && form.createdBy.toString() !== req.user!.id) {
+        return sendError(res, "Unauthorized", 403);
+      }
+
+      const {
+        maxResponses,
+        expiresAt,
+        scheduledAt,
+        isPaused,
+        publishingSettings,
+      } = req.body || {};
+
+      if (maxResponses !== undefined) {
+        form.maxResponses = maxResponses ? Number(maxResponses) : undefined;
+      }
+      if (expiresAt !== undefined) {
+        form.expiresAt = expiresAt ? new Date(expiresAt) : undefined;
+      }
+      if (scheduledAt !== undefined) {
+        form.scheduledAt = scheduledAt ? new Date(scheduledAt) : undefined;
+      }
+      if (isPaused !== undefined) form.isPaused = Boolean(isPaused);
+      if (publishingSettings && typeof publishingSettings === "object") {
+        form.publishingSettings = {
+          ...(form.publishingSettings || {}),
+          ...publishingSettings,
+        };
+      }
+
+      await form.save();
+      return sendSuccess(res, form, "Publishing settings updated");
+    } catch {
+      return sendError(res, "Failed to update publishing settings");
+    }
+  },
+);
+
+// GET /api/forms/:id/qrcode
+router.get(
+  "/:id/qrcode",
+  authenticate,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const form = await Form.findOne({ _id: req.params.id, deletedAt: null });
+      if (!form) return sendError(res, "Form not found", 404);
+
+      const baseUrl =
+        (req.query.origin as string) || process.env.CLIENT_URL || "http://localhost:5173";
+      const publicUrl = `${baseUrl}/forms/${form.slug}`;
+      const qrDataUrl = await QRCode.toDataURL(publicUrl, {
+        width: 320,
+        margin: 2,
+      });
+
+      return sendSuccess(res, { publicUrl, qrDataUrl });
+    } catch {
+      return sendError(res, "Failed to generate QR code");
     }
   },
 );
@@ -222,27 +411,6 @@ router.post(
       return sendSuccess(res, null, "Form deactivated");
     } catch (error) {
       return sendError(res, "Failed to deactivate form");
-    }
-  },
-);
-
-// POST /api/forms/:id/archive
-router.post(
-  "/:id/archive",
-  authenticate,
-  authorize("SUPER_ADMIN", "ADMIN"),
-  async (req: AuthRequest, res: Response) => {
-    try {
-      const form = await Form.findOne({ _id: req.params.id, deletedAt: null });
-      if (!form) return sendError(res, "Form not found", 404);
-
-      form.status = "ARCHIVED";
-      await form.save();
-
-      await logAction(form.id, "ARCHIVE", req.user!.id);
-      return sendSuccess(res, null, "Form archived");
-    } catch (error) {
-      return sendError(res, "Failed to archive form");
     }
   },
 );
