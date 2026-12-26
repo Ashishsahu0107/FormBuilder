@@ -1,17 +1,17 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   FileText,
   CheckCircle2,
   FileEdit,
   Inbox,
-  Plus,
-  ArrowUpRight,
   Clock,
   Activity,
-  Eye,
-  Share2,
+  Palette,
+  Copy,
+  Archive,
+  Send,
+  PlusCircle,
 } from "lucide-react";
 import {
   AreaChart,
@@ -24,17 +24,47 @@ import {
 } from "recharts";
 import { DashboardLayout } from "@/features/dashboard/components/DashboardLayout";
 import { dashboardService } from "@/features/dashboard/services/dashboard.service";
-import { CreateFormDialog } from "@/features/dashboard/components/CreateFormDialog";
-import { ShareDialog } from "@/features/form-builder/components/ShareDialog";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { EmptyState } from "@/components/ui/empty-state";
+
+function getActivityMeta(action: string) {
+  const upper = action.toUpperCase();
+  if (upper.includes("THEME")) {
+    return {
+      icon: Palette,
+      badge: "bg-purple-50 text-purple-600 border-purple-100",
+    };
+  }
+  if (upper.includes("DUPLICATE")) {
+    return {
+      icon: Copy,
+      badge: "bg-indigo-50 text-indigo-600 border-indigo-100",
+    };
+  }
+  if (upper.includes("ARCHIVE") || upper.includes("DELETE")) {
+    return {
+      icon: Archive,
+      badge: "bg-rose-50 text-rose-600 border-rose-100",
+    };
+  }
+  if (upper.includes("SUBMIT") || upper.includes("PUBLISH")) {
+    return {
+      icon: Send,
+      badge: "bg-emerald-50 text-emerald-600 border-emerald-100",
+    };
+  }
+  if (upper.includes("CREATE")) {
+    return {
+      icon: PlusCircle,
+      badge: "bg-blue-50 text-blue-600 border-blue-100",
+    };
+  }
+  return {
+    icon: Activity,
+    badge: "bg-blue-50 text-blue-600 border-blue-100",
+  };
+}
 
 export function DashboardPage() {
-  const navigate = useNavigate();
   const [period, setPeriod] = useState<"daily" | "weekly" | "monthly">("daily");
-  const [createOpen, setCreateOpen] = useState(false);
-  const [shareSlug, setShareSlug] = useState<string | null>(null);
 
   const {
     data: overviewRes,
@@ -50,11 +80,6 @@ export function DashboardPage() {
     queryFn: () => dashboardService.getAnalytics(period),
   });
 
-  const { data: recentFormsRes, isLoading: recentLoading } = useQuery({
-    queryKey: ["dashboard-recent-forms"],
-    queryFn: () => dashboardService.getRecentForms(5),
-  });
-
   const { data: activitiesRes, isLoading: activitiesLoading } = useQuery({
     queryKey: ["dashboard-activities"],
     queryFn: () => dashboardService.getActivities(8),
@@ -62,7 +87,6 @@ export function DashboardPage() {
 
   const overview = overviewRes?.data.data;
   const series = analyticsRes?.data.data.series || [];
-  const recentForms = recentFormsRes?.data.data || [];
   const activities = activitiesRes?.data.data || [];
 
   const statCards = [
@@ -70,48 +94,32 @@ export function DashboardPage() {
       label: "Total Forms",
       value: overview?.totalForms ?? 0,
       icon: FileText,
-      color: "text-blue-600 bg-blue-50",
+      color: "text-blue-600 bg-blue-50 ring-1 ring-blue-100",
     },
     {
       label: "Published Forms",
       value: overview?.publishedForms ?? 0,
       icon: CheckCircle2,
-      color: "text-emerald-600 bg-emerald-50",
+      color: "text-emerald-600 bg-emerald-50 ring-1 ring-emerald-100",
     },
     {
       label: "Draft Forms",
       value: overview?.draftForms ?? 0,
       icon: FileEdit,
-      color: "text-amber-600 bg-amber-50",
+      color: "text-amber-600 bg-amber-50 ring-1 ring-amber-100",
     },
     {
       label: "Total Submissions",
       value: overview?.totalSubmissions ?? 0,
       icon: Inbox,
-      color: "text-purple-600 bg-purple-50",
+      color: "text-indigo-600 bg-indigo-50 ring-1 ring-indigo-100",
     },
   ];
 
   return (
     <DashboardLayout title="Overview">
-      <div className="space-y-6">
-        {/* Welcome Banner */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-bold text-gray-900">
-              Dashboard Overview
-            </h2>
-            <p className="text-sm text-gray-500">
-              Real-time metrics across your forms and submissions.
-            </p>
-          </div>
-          <Button
-            onClick={() => setCreateOpen(true)}
-            className="gap-2 bg-blue-600 hover:bg-blue-700 text-white self-start sm:self-auto"
-          >
-            <Plus className="w-4 h-4" /> Create Form
-          </Button>
-        </div>
+      <div className="flex flex-col gap-6 min-h-[calc(100vh-7.5rem)]">
+
 
         {/* KPI Cards */}
         {overviewError ? (
@@ -125,7 +133,7 @@ export function DashboardPage() {
               return (
                 <div
                   key={card.label}
-                  className="bg-white rounded-xl border border-gray-200 p-5 shadow-xs"
+                  className="bg-white rounded-xl border border-gray-200/90 p-5 shadow-xs hover:shadow-md hover:border-gray-300/80 transition-all"
                 >
                   {overviewLoading ? (
                     <div className="animate-pulse space-y-3">
@@ -133,17 +141,17 @@ export function DashboardPage() {
                       <div className="h-8 w-16 bg-gray-200 rounded" />
                     </div>
                   ) : (
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-start justify-between gap-3">
                       <div>
-                        <p className="text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
                           {card.label}
                         </p>
-                        <p className="text-2xl font-bold text-gray-900 mt-1">
+                        <p className="text-3xl font-bold text-gray-900 mt-1.5 tracking-tight">
                           {card.value.toLocaleString()}
                         </p>
                       </div>
                       <div
-                        className={`w-11 h-11 rounded-xl flex items-center justify-center ${card.color}`}
+                        className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${card.color}`}
                       >
                         <Icon className="w-5 h-5" />
                       </div>
@@ -156,9 +164,9 @@ export function DashboardPage() {
         )}
 
         {/* Analytics Chart + Recent Activity */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="flex-1 grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Submissions Chart */}
-          <div className="lg:col-span-2 bg-white rounded-xl border border-gray-200 p-5 shadow-xs">
+          <div className="lg:col-span-2 bg-white rounded-xl border border-gray-200/90 p-6 shadow-xs flex flex-col min-h-[380px]">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
               <div>
                 <h3 className="text-base font-semibold text-gray-900">
@@ -186,7 +194,7 @@ export function DashboardPage() {
               </div>
             </div>
 
-            <div className="h-64 w-full">
+            <div className="flex-1 min-h-[260px] w-full">
               {analyticsLoading ? (
                 <div className="h-full w-full bg-gray-100 animate-pulse rounded-lg" />
               ) : series.length > 0 ? (
@@ -227,192 +235,89 @@ export function DashboardPage() {
                   </AreaChart>
                 </ResponsiveContainer>
               ) : (
-                <div className="h-full flex items-center justify-center text-sm text-gray-400">
-                  No submissions recorded in this period yet.
+                <div className="h-full flex flex-col items-center justify-center text-center px-4">
+                  <div className="w-12 h-12 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-500 mb-3">
+                    <Inbox className="w-5 h-5" />
+                  </div>
+                  <p className="text-sm font-semibold text-gray-700">
+                    No submissions in this period yet
+                  </p>
+                  <p className="text-xs text-gray-400 mt-1 max-w-xs">
+                    Publish a form to start collecting responses and viewing
+                    trends here.
+                  </p>
                 </div>
               )}
             </div>
           </div>
 
           {/* Recent Activity */}
-          <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-xs flex flex-col">
-            <div className="flex items-center justify-between mb-4">
+          <div className="bg-white rounded-xl border border-gray-200/90 p-6 shadow-xs flex flex-col min-h-[380px]">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-gray-100">
               <h3 className="text-base font-semibold text-gray-900 flex items-center gap-2">
-                <Activity className="w-4 h-4 text-blue-600" />
+                <span className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
+                  <Activity className="w-4 h-4" />
+                </span>
                 Recent Activity
               </h3>
+              {activities.length > 0 && (
+                <span className="text-[11px] font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
+                  {activities.length}
+                </span>
+              )}
             </div>
 
-            <div className="flex-1 space-y-3 overflow-y-auto max-h-64">
+            <div className="flex-1 space-y-2.5 overflow-y-auto max-h-[420px] pr-1">
               {activitiesLoading ? (
                 Array.from({ length: 4 }).map((_, i) => (
                   <div
                     key={i}
-                    className="h-10 bg-gray-100 rounded animate-pulse"
+                    className="h-16 bg-gray-100 rounded-xl animate-pulse"
                   />
                 ))
               ) : activities.length > 0 ? (
-                activities.map((act) => (
-                  <div
-                    key={act.id}
-                    className="flex items-start gap-3 text-xs border-b border-gray-100 pb-2.5 last:border-0"
-                  >
-                    <div className="w-2 h-2 rounded-full bg-blue-500 mt-1.5 shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-gray-800 font-medium">
-                        {act.action.replace(/_/g, " ")}
-                      </p>
-                      {act.details && typeof act.details.title === "string" && (
-                        <p className="text-gray-500 truncate">
-                          {act.details.title}
+                activities.map((act) => {
+                  const meta = getActivityMeta(act.action);
+                  const ActIcon = meta.icon;
+                  return (
+                    <div
+                      key={act.id}
+                      className="rounded-xl border border-gray-200/80 bg-gray-50/60 hover:bg-white hover:border-blue-200 hover:shadow-xs p-3.5 transition-all flex items-start gap-3"
+                    >
+                      <div
+                        className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${meta.badge}`}
+                      >
+                        <ActIcon className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold text-gray-900 capitalize truncate">
+                          {act.action.replace(/_/g, " ").toLowerCase()}
                         </p>
-                      )}
-                      <p className="text-[11px] text-gray-400 mt-0.5 flex items-center gap-1">
-                        <Clock className="w-3 h-3" />
-                        {new Date(act.createdAt).toLocaleString()}
-                      </p>
+                        {act.details && typeof act.details.title === "string" && (
+                          <p className="text-xs text-gray-600 truncate mt-0.5">
+                            {act.details.title}
+                          </p>
+                        )}
+                        <p className="text-[11px] text-gray-400 mt-1 flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          {new Date(act.createdAt).toLocaleString()}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               ) : (
-                <p className="text-xs text-gray-400 text-center py-8">
-                  No recent activity logged.
-                </p>
+                <div className="h-full flex flex-col items-center justify-center text-center py-10">
+                  <Activity className="w-8 h-8 text-gray-300 mb-2" />
+                  <p className="text-xs text-gray-400">
+                    No recent activity logged.
+                  </p>
+                </div>
               )}
             </div>
           </div>
         </div>
-
-        {/* Recent Forms Table */}
-        <div className="bg-white rounded-xl border border-gray-200 shadow-xs overflow-hidden">
-          <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
-            <h3 className="text-base font-semibold text-gray-900">
-              Recent Forms
-            </h3>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => navigate("/forms")}
-              className="text-xs text-blue-600 gap-1"
-            >
-              View All <ArrowUpRight className="w-3.5 h-3.5" />
-            </Button>
-          </div>
-
-          {recentLoading ? (
-            <div className="p-6 space-y-3">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="h-10 bg-gray-100 rounded animate-pulse"
-                />
-              ))}
-            </div>
-          ) : recentForms.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                      Form
-                    </th>
-                    <th className="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                      Status
-                    </th>
-                    <th className="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                      Responses
-                    </th>
-                    <th className="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                      Updated
-                    </th>
-                    <th className="px-5 py-3 text-right text-xs font-medium text-gray-500 uppercase">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-200 bg-white">
-                  {recentForms.map((form) => (
-                    <tr key={form.id} className="hover:bg-gray-50">
-                      <td
-                        className="px-5 py-3.5 cursor-pointer"
-                        onClick={() => navigate(`/forms/${form.id}/builder`)}
-                      >
-                        <div className="text-sm font-medium text-gray-900">
-                          {form.title}
-                        </div>
-                        <div className="text-xs text-gray-400">
-                          /{form.slug}
-                        </div>
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <Badge variant="outline" className="text-xs">
-                          {form.status.replace(/_/g, " ")}
-                        </Badge>
-                      </td>
-                      <td className="px-5 py-3.5 text-sm text-gray-600">
-                        {form.submissionCount}
-                      </td>
-                      <td className="px-5 py-3.5 text-xs text-gray-500">
-                        {new Date(form.updatedAt).toLocaleDateString()}
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          {form.status === "ACTIVE" && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => setShareSlug(form.slug)}
-                              title="Share"
-                            >
-                              <Share2 className="w-4 h-4 text-emerald-600" />
-                            </Button>
-                          )}
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() =>
-                              navigate(`/forms/${form.id}/submissions`)
-                            }
-                            title="Submissions"
-                          >
-                            <Inbox className="w-4 h-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() =>
-                              navigate(`/forms/${form.id}/preview`)
-                            }
-                            title="Preview"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <EmptyState
-              title="No Forms Yet"
-              description="Create your first form to start collecting responses."
-              actionLabel="Create Form"
-              onAction={() => setCreateOpen(true)}
-            />
-          )}
-        </div>
       </div>
-
-      <CreateFormDialog open={createOpen} onOpenChange={setCreateOpen} />
-      {shareSlug && (
-        <ShareDialog
-          formSlug={shareSlug}
-          isOpen={true}
-          onClose={() => setShareSlug(null)}
-        />
-      )}
     </DashboardLayout>
   );
 }
