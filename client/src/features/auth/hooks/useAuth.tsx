@@ -2,7 +2,7 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { authService } from "../api/auth.service";
-import type { AuthUser } from "../types/auth.types";
+import type { AuthUser, OtpDispatchResponse } from "../types/auth.types";
 
 interface AuthContextType {
   user: AuthUser | null;
@@ -15,6 +15,13 @@ interface AuthContextType {
     password: string,
   ) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
+  sendRegistrationOtp: (
+    name: string,
+    email: string,
+    password: string,
+  ) => Promise<OtpDispatchResponse>;
+  verifyRegistrationOtp: (email: string, otp: string) => Promise<AuthUser>;
+  resendRegistrationOtp: (email: string) => Promise<OtpDispatchResponse>;
   logout: () => void;
 }
 
@@ -79,7 +86,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.setQueryData(authQueryKeys.me, res.data.data.user);
   };
 
+  const sendRegistrationOtp = async (
+    name: string,
+    email: string,
+    password: string,
+  ) => {
+    const res = await authService.sendOtp({ name, email, password });
+    return res.data.data;
+  };
+
+  const verifyRegistrationOtp = async (email: string, otp: string) => {
+    const res = await authService.verifyOtp({ email, otp });
+    localStorage.setItem("token", res.data.data.token);
+    queryClient.clear();
+    setHasToken(true);
+    queryClient.setQueryData(authQueryKeys.me, res.data.data.user);
+    return res.data.data.user;
+  };
+
+  const resendRegistrationOtp = async (email: string) => {
+    const res = await authService.resendOtp({ email });
+    return res.data.data;
+  };
+
   const logout = () => {
+    authService.logout().catch(() => {});
     localStorage.removeItem("token");
     setHasToken(false);
     queryClient.clear();
@@ -92,6 +123,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isLoading: hasToken ? isLoading : false,
         login,
         register,
+        sendRegistrationOtp,
+        verifyRegistrationOtp,
+        resendRegistrationOtp,
         logout,
         forgotPassword,
         resetPassword,

@@ -26,3 +26,24 @@ export interface ResetPasswordRequest {
   otp: string;
   password: string;
 }
+
+export interface SendOtpRequest {
+  name: string;
+  email: string;
+  password: string;
+}
+
+export interface OtpDispatchResponse {
+  email: string;
+  expiresInSeconds: number;
+  cooldownSeconds: number;
+}
+
+export interface VerifyOtpRequest {
+  email: string;
+  otp: string;
+}
+
+export interface ResendOtpRequest {
+  email: string;
+}

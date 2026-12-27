@@ -7,6 +7,7 @@
     "dev": "tsx watch src/index.ts",
     "db:generate": "echo \"No DB generation needed for MongoDB\"",
     "build": "tsc && tsc-alias",
+    "seed": "tsx src/scripts/seed.ts",
     "typecheck": "tsc --noEmit",
     "spellcheck": "cspell \"src/**/*.ts\"",
     "start": "node dist/index.js",
@@ -16,6 +17,8 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@emailjs/nodejs": "^5.0.2",
+    "@types/compression": "^1.8.1",
     "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
@@ -24,6 +27,8 @@
     "@types/morgan": "^1.9.10",
     "@types/node": "^26.6.2",
     "@types/nodemailer": "^8.0.2",
+    "@types/pdfkit": "^0.17.7",
+    "@types/qrcode": "^1.5.6",
     "bcryptjs": "^3.0.3",
     "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
@@ -51,9 +56,6 @@
     "zod": "^4.5.4"
   },
   "devDependencies": {
-    "@types/compression": "^1.8.1",
-    "@types/pdfkit": "^0.17.7",
-    "@types/qrcode": "^1.5.6",
     "@types/supertest": "^7.2.1",
     "cspell": "^10.7.0",
     "supertest": "^7.3.2",

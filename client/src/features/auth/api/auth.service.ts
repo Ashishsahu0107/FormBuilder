@@ -4,8 +4,12 @@ import type {
   AuthResponse,
   AuthUser,
   LoginRequest,
+  OtpDispatchResponse,
   RegisterRequest,
+  ResendOtpRequest,
   ResetPasswordRequest,
+  SendOtpRequest,
+  VerifyOtpRequest,
 } from "../types/auth.types";
 
 export const authService = {
@@ -17,6 +21,17 @@ export const authService = {
 
   register: (payload: RegisterRequest) =>
     api.post<ApiResponse<AuthResponse>>("/auth/register", payload),
+
+  sendOtp: (payload: SendOtpRequest) =>
+    api.post<ApiResponse<OtpDispatchResponse>>("/auth/send-otp", payload),
+
+  verifyOtp: (payload: VerifyOtpRequest) =>
+    api.post<ApiResponse<AuthResponse>>("/auth/verify-otp", payload),
+
+  resendOtp: (payload: ResendOtpRequest) =>
+    api.post<ApiResponse<OtpDispatchResponse>>("/auth/resend-otp", payload),
+
+  logout: () => api.post<ApiResponse<null>>("/auth/logout"),
 
   forgotPassword: (email: string) =>
     api.post<ApiResponse<{ resetToken: string }>>("/auth/forgot-password", {

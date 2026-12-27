@@ -26,7 +26,7 @@ export function RegisterPage() {
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
-  const { register } = useAuth();
+  const { sendRegistrationOtp } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -60,8 +60,19 @@ export function RegisterPage() {
     setIsLoading(true);
     setError("");
     try {
-      await register(trimmedName, trimmedEmail, password);
-      navigate("/dashboard", { replace: true });
+      const dispatch = await sendRegistrationOtp(
+        trimmedName,
+        trimmedEmail,
+        password,
+      );
+      sessionStorage.setItem("pending_otp_email", dispatch.email);
+      navigate("/verify-otp", {
+        replace: true,
+        state: {
+          email: dispatch.email,
+          cooldownSeconds: dispatch.cooldownSeconds,
+        },
+      });
     } catch (err: any) {
       const data = err.response?.data;
       if (data?.errors) {

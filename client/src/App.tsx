@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from "@/features/auth/hooks/useAuth";
 import { ErrorBoundary } from "@/shared/components/common/ErrorBoundary";
 import { LoginPage } from "@/features/auth/pages/LoginPage";
 import { RegisterPage } from "@/features/auth/pages/RegisterPage";
+import { VerifyOtpPage } from "@/features/auth/pages/VerifyOtpPage";
 import { ForgotPasswordPage } from "@/features/auth/pages/ForgotPasswordPage";
 
 // Route-based code splitting
@@ -232,6 +233,14 @@ export default function App() {
                   element={
                     <GuestRoute>
                       <RegisterPage />
+                    </GuestRoute>
+                  }
+                />
+                <Route
+                  path="/verify-otp"
+                  element={
+                    <GuestRoute>
+                      <VerifyOtpPage />
                     </GuestRoute>
                   }
                 />

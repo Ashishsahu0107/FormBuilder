@@ -69,7 +69,7 @@ export function AdminLayout({ children, title }: AdminLayoutProps) {
       <div className="p-3 border-b border-slate-800">
         <button
           type="button"
-          onClick={() => navigate("/")}
+          onClick={() => navigate("/dashboard")}
           className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800"
         >
           <ArrowLeft className="w-3.5 h-3.5" /> Back to User Dashboard

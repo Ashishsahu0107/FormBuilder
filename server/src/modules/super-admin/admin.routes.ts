@@ -369,9 +369,10 @@ router.get(
       const search = (req.query.search as string) || "";
       const query: Record<string, unknown> = {};
       if (search) {
+        const safeSearch = escapeRegex(search);
         query.$or = [
-          { name: { $regex: search, $options: "i" } },
-          { slug: { $regex: search, $options: "i" } },
+          { name: { $regex: safeSearch, $options: "i" } },
+          { slug: { $regex: safeSearch, $options: "i" } },
         ];
       }
 
@@ -416,7 +417,7 @@ router.patch(
       const ws = await Workspace.findByIdAndUpdate(
         req.params.id,
         { $set: { status } },
-        { new: true },
+        { returnDocument: "after" },
       );
       if (!ws) return sendError(res, "Workspace not found", 404);
 
@@ -451,9 +452,10 @@ router.get(
       else if (status && status !== "ALL") query.status = status;
 
       if (search) {
+        const safeSearch = escapeRegex(search);
         query.$or = [
-          { title: { $regex: search, $options: "i" } },
-          { slug: { $regex: search, $options: "i" } },
+          { title: { $regex: safeSearch, $options: "i" } },
+          { slug: { $regex: safeSearch, $options: "i" } },
         ];
       }
 
@@ -487,7 +489,7 @@ router.patch(
       const form = await Form.findOneAndUpdate(
         { _id: req.params.id, deletedAt: null },
         { $set: updates },
-        { new: true },
+        { returnDocument: "after" },
       );
       if (!form) return sendError(res, "Form not found", 404);
 
@@ -505,13 +507,40 @@ router.patch(
 );
 
 // 5. PLANS & PRICING
+const PLAN_ALLOWED_FIELDS = [
+  "name",
+  "code",
+  "description",
+  "monthlyPrice",
+  "yearlyPrice",
+  "formLimit",
+  "submissionLimit",
+  "storageLimitMB",
+  "teamMemberLimit",
+  "trialDays",
+  "features",
+  "isActive",
+] as const;
+
+function pickPlanPayload(body: Record<string, unknown>) {
+  const payload: Record<string, unknown> = {};
+  for (const key of PLAN_ALLOWED_FIELDS) {
+    if (body[key] !== undefined) payload[key] = body[key];
+  }
+  return payload;
+}
+
 router.get(
   "/plans",
   authenticate,
   requirePermission("plans:read"),
   async (_req: AuthRequest, res: Response) => {
-    const plans = await Plan.find().sort({ monthlyPrice: 1 });
-    return sendSuccess(res, plans);
+    try {
+      const plans = await Plan.find().sort({ monthlyPrice: 1 });
+      return sendSuccess(res, plans);
+    } catch {
+      return sendError(res, "Failed to load plans");
+    }
   },
 );
 
@@ -521,7 +550,7 @@ router.post(
   requirePermission("plans:manage"),
   async (req: AuthRequest, res: Response) => {
     try {
-      const plan = await Plan.create(req.body);
+      const plan = await Plan.create(pickPlanPayload(req.body || {}));
       await logAdminAction(req, "PLAN_CREATED", "PLAN", plan.id, {
         name: plan.name,
       });
@@ -538,10 +567,11 @@ router.patch(
   requirePermission("plans:manage"),
   async (req: AuthRequest, res: Response) => {
     try {
+      const updates = pickPlanPayload(req.body || {});
       const plan = await Plan.findByIdAndUpdate(
         req.params.id,
-        { $set: req.body },
-        { new: true },
+        { $set: updates },
+        { returnDocument: "after" },
       );
       if (!plan) return sendError(res, "Plan not found", 404);
       await logAdminAction(req, "PLAN_UPDATED", "PLAN", plan.id, {
@@ -560,11 +590,15 @@ router.get(
   authenticate,
   requirePermission("subscriptions:read"),
   async (_req: AuthRequest, res: Response) => {
-    const subs = await Subscription.find()
-      .populate("userId", "name email")
-      .populate("planId", "name monthlyPrice yearlyPrice")
-      .sort({ createdAt: -1 });
-    return sendSuccess(res, subs);
+    try {
+      const subs = await Subscription.find()
+        .populate("userId", "name email")
+        .populate("planId", "name monthlyPrice yearlyPrice")
+        .sort({ createdAt: -1 });
+      return sendSuccess(res, subs);
+    } catch {
+      return sendError(res, "Failed to load subscriptions");
+    }
   },
 );
 
@@ -666,15 +700,19 @@ router.get(
   authenticate,
   requirePermission("payments:read"),
   async (req: AuthRequest, res: Response) => {
-    const status = req.query.status as string;
-    const query: Record<string, unknown> = {};
-    if (status && status !== "ALL") query.status = status;
+    try {
+      const status = req.query.status as string;
+      const query: Record<string, unknown> = {};
+      if (status && status !== "ALL") query.status = status;
 
-    const payments = await Payment.find(query)
-      .populate("userId", "name email")
-      .sort({ createdAt: -1 })
-      .limit(100);
-    return sendSuccess(res, payments);
+      const payments = await Payment.find(query)
+        .populate("userId", "name email")
+        .sort({ createdAt: -1 })
+        .limit(100);
+      return sendSuccess(res, payments);
+    } catch {
+      return sendError(res, "Failed to load payments");
+    }
   },
 );
 
@@ -810,8 +848,12 @@ router.get(
   authenticate,
   requirePermission("templates:manage"),
   async (_req: AuthRequest, res: Response) => {
-    const templates = await Template.find().sort({ createdAt: -1 });
-    return sendSuccess(res, templates);
+    try {
+      const templates = await Template.find().sort({ createdAt: -1 });
+      return sendSuccess(res, templates);
+    } catch {
+      return sendError(res, "Failed to load templates");
+    }
   },
 );
 
@@ -820,13 +862,31 @@ router.patch(
   authenticate,
   requirePermission("templates:manage"),
   async (req: AuthRequest, res: Response) => {
-    const tpl = await Template.findByIdAndUpdate(
-      req.params.id,
-      { $set: req.body },
-      { new: true },
-    );
-    if (!tpl) return sendError(res, "Template not found", 404);
-    return sendSuccess(res, tpl, "Template updated");
+    try {
+      const body = req.body || {};
+      const updates: Record<string, unknown> = {};
+      const allowed = [
+        "title",
+        "description",
+        "category",
+        "thumbnail",
+        "isPublic",
+        "isFeatured",
+        "schema",
+      ];
+      for (const k of allowed) {
+        if (body[k] !== undefined) updates[k] = body[k];
+      }
+      const tpl = await Template.findByIdAndUpdate(
+        req.params.id,
+        { $set: updates },
+        { returnDocument: "after" },
+      );
+      if (!tpl) return sendError(res, "Template not found", 404);
+      return sendSuccess(res, tpl, "Template updated");
+    } catch {
+      return sendError(res, "Failed to update template");
+    }
   },
 );
 
@@ -836,10 +896,14 @@ router.get(
   authenticate,
   requirePermission("support:manage"),
   async (_req: AuthRequest, res: Response) => {
-    const tickets = await SupportTicket.find()
-      .populate("userId", "name email")
-      .sort({ updatedAt: -1 });
-    return sendSuccess(res, tickets);
+    try {
+      const tickets = await SupportTicket.find()
+        .populate("userId", "name email")
+        .sort({ updatedAt: -1 });
+      return sendSuccess(res, tickets);
+    } catch {
+      return sendError(res, "Failed to load support tickets");
+    }
   },
 );
 
@@ -848,16 +912,20 @@ router.patch(
   authenticate,
   requirePermission("support:manage"),
   async (req: AuthRequest, res: Response) => {
-    const updates: Record<string, unknown> = {};
-    if (req.body.status) updates.status = req.body.status;
-    if (req.body.priority) updates.priority = req.body.priority;
-    const ticket = await SupportTicket.findByIdAndUpdate(
-      req.params.id,
-      { $set: updates },
-      { new: true },
-    );
-    if (!ticket) return sendError(res, "Ticket not found", 404);
-    return sendSuccess(res, ticket, "Ticket updated");
+    try {
+      const updates: Record<string, unknown> = {};
+      if (req.body?.status) updates.status = req.body.status;
+      if (req.body?.priority) updates.priority = req.body.priority;
+      const ticket = await SupportTicket.findByIdAndUpdate(
+        req.params.id,
+        { $set: updates },
+        { returnDocument: "after" },
+      );
+      if (!ticket) return sendError(res, "Ticket not found", 404);
+      return sendSuccess(res, ticket, "Ticket updated");
+    } catch {
+      return sendError(res, "Failed to update ticket");
+    }
   },
 );
 
@@ -866,37 +934,41 @@ router.post(
   authenticate,
   requirePermission("support:manage"),
   async (req: AuthRequest, res: Response) => {
-    const text = String(req.body?.message || "").trim();
-    if (!text) return sendError(res, "Message is required", 400);
+    try {
+      const text = String(req.body?.message || "").trim();
+      if (!text) return sendError(res, "Message is required", 400);
 
-    const ticket = await SupportTicket.findByIdAndUpdate(
-      req.params.id,
-      {
-        $push: {
-          responses: {
-            id: uuidv4(),
-            authorId: req.user!.id,
-            authorName: req.user!.email,
-            authorRole: req.user!.role,
-            message: text,
-            createdAt: new Date(),
+      const ticket = await SupportTicket.findByIdAndUpdate(
+        req.params.id,
+        {
+          $push: {
+            responses: {
+              id: uuidv4(),
+              authorId: req.user!.id,
+              authorName: req.user!.email,
+              authorRole: req.user!.role,
+              message: text,
+              createdAt: new Date(),
+            },
           },
+          $set: { status: "in_progress" },
         },
-        $set: { status: "in_progress" },
-      },
-      { new: true },
-    );
-    if (!ticket) return sendError(res, "Ticket not found", 404);
+        { returnDocument: "after" },
+      );
+      if (!ticket) return sendError(res, "Ticket not found", 404);
 
-    await Notification.create({
-      userId: ticket.userId,
-      title: "Support Ticket Update",
-      message: `Admin replied to "${ticket.subject}".`,
-      type: "info",
-      link: "/help",
-    });
+      await Notification.create({
+        userId: ticket.userId,
+        title: "Support Ticket Update",
+        message: `Admin replied to "${ticket.subject}".`,
+        type: "info",
+        link: "/help",
+      });
 
-    return sendSuccess(res, ticket, "Response sent");
+      return sendSuccess(res, ticket, "Response sent");
+    } catch {
+      return sendError(res, "Failed to send response");
+    }
   },
 );
 
@@ -905,28 +977,32 @@ router.post(
   authenticate,
   requirePermission("announcements:send"),
   async (req: AuthRequest, res: Response) => {
-    const { title, message } = req.body || {};
-    if (!title || !message) {
-      return sendError(res, "Title and message are required", 400);
+    try {
+      const { title, message } = req.body || {};
+      if (!title || !message) {
+        return sendError(res, "Title and message are required", 400);
+      }
+      const users = await User.find({ deletedAt: null, isActive: true })
+        .select("_id")
+        .lean();
+      if (users.length > 0) {
+        await Notification.insertMany(
+          users.map((u) => ({
+            userId: String(u._id),
+            title,
+            message,
+            type: "info",
+          })),
+        );
+      }
+      await logAdminAction(req, "ANNOUNCEMENT_SENT", "SYSTEM", undefined, {
+        title,
+        recipientCount: users.length,
+      });
+      return sendSuccess(res, { sent: users.length }, "Announcement sent");
+    } catch {
+      return sendError(res, "Failed to send announcement");
     }
-    const users = await User.find({ deletedAt: null, isActive: true })
-      .select("_id")
-      .lean();
-    if (users.length > 0) {
-      await Notification.insertMany(
-        users.map((u) => ({
-          userId: String(u._id),
-          title,
-          message,
-          type: "info",
-        })),
-      );
-    }
-    await logAdminAction(req, "ANNOUNCEMENT_SENT", "SYSTEM", undefined, {
-      title,
-      recipientCount: users.length,
-    });
-    return sendSuccess(res, { sent: users.length }, "Announcement sent");
   },
 );
 

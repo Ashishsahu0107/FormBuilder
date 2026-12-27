@@ -21,6 +21,7 @@ export interface IUser {
   planId?: string;
   isActive: boolean;
   isSuspended: boolean;
+  isEmailVerified?: boolean;
   lastLoginAt?: Date;
   deletedAt?: Date;
   resetToken?: string;
@@ -54,6 +55,7 @@ const userSchema = new Schema<IUser>(
     planId: { type: String, ref: "Plan" },
     isActive: { type: Boolean, default: true },
     isSuspended: { type: Boolean, default: false, index: true },
+    isEmailVerified: { type: Boolean, default: true },
     lastLoginAt: { type: Date },
     deletedAt: { type: Date },
     resetToken: { type: String },
