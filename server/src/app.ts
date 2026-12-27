@@ -64,7 +64,7 @@ export function createApp() {
 
   const allowedOrigins = (process.env.ALLOWED_ORIGINS || config.clientUrl)
     .split(",")
-    .map((s) => s.trim())
+    .map((s) => s.trim().replace(/\/+$/, ""))
     .filter(Boolean);
 
   const isDevLocalOrigin = (origin: string) =>
