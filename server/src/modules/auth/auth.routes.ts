@@ -44,6 +44,7 @@ const otpVerifyLimiter = rateLimit({
 });
 
 const OTP_EXPIRY_MS = 5 * 60 * 1000;
+const OTP_RECORD_TTL_MS = 30 * 60 * 1000;
 const OTP_COOLDOWN_MS = 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
 
@@ -357,6 +358,7 @@ router.post(
       const passwordHash = await bcrypt.hash(password, 12);
       const now = new Date();
       const expiresAt = new Date(now.getTime() + OTP_EXPIRY_MS);
+      const recordExpiresAt = new Date(now.getTime() + OTP_RECORD_TTL_MS);
 
       await EmailOtp.findOneAndUpdate(
         { email: normalizedEmail },
@@ -369,6 +371,7 @@ router.post(
             maxAttempts: OTP_MAX_ATTEMPTS,
             lastSentAt: now,
             expiresAt,
+            recordExpiresAt,
           },
         },
         { upsert: true, returnDocument: "after" },
@@ -425,10 +428,9 @@ router.post(
       }
 
       if (record.expiresAt.getTime() <= Date.now()) {
-        await EmailOtp.deleteOne({ _id: record._id }).catch(() => {});
         return sendError(
           res,
-          "Verification code has expired. Please request a new one.",
+          "Verification code has expired. Please click Resend code to get a new one.",
           400,
         );
       }
@@ -550,6 +552,7 @@ router.post(
       const otpHash = hashOtp(otp);
       const now = new Date();
       const expiresAt = new Date(now.getTime() + OTP_EXPIRY_MS);
+      const recordExpiresAt = new Date(now.getTime() + OTP_RECORD_TTL_MS);
 
       await EmailOtp.updateOne(
         { _id: record._id },
@@ -559,6 +562,7 @@ router.post(
             attempts: 0,
             lastSentAt: now,
             expiresAt,
+            recordExpiresAt,
           },
         },
       );

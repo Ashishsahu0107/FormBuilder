@@ -156,6 +156,11 @@ describe("EmailJS OTP Verification Flow", () => {
   });
 
   it("7. Verifies valid OTP, creates active user, invalidates OTP, blocks duplicate, and allows login", async () => {
+    await EmailOtp.updateOne(
+      { email: testEmail },
+      { $set: { lastSentAt: new Date(Date.now() - 65_000) } },
+    );
+
     const sendRes = await request(app).post("/api/auth/send-otp").send({
       name: "OTP Tester",
       email: testEmail,

@@ -11,6 +11,7 @@ export interface IEmailOtp {
   maxAttempts: number;
   lastSentAt: Date;
   expiresAt: Date;
+  recordExpiresAt: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -32,10 +33,11 @@ const emailOtpSchema = new Schema<IEmailOtp>(
     maxAttempts: { type: Number, default: 5 },
     lastSentAt: { type: Date, required: true },
     expiresAt: { type: Date, required: true },
+    recordExpiresAt: { type: Date, required: true },
   },
   { timestamps: true },
 );
 
-emailOtpSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+emailOtpSchema.index({ recordExpiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export const EmailOtp = mongoose.model<IEmailOtp>("EmailOtp", emailOtpSchema);
