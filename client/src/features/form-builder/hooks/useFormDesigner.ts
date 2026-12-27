@@ -3,7 +3,7 @@ import type { FormThemeConfig } from "../types/theme";
 import {
   DEFAULT_THEME_CONFIG,
   mergeThemeConfig,
-} from "../constants/themes";
+} from "@/features/form-builder/utils/themes";
 import type { SaveStatus } from "./useFormBuilder";
 
 const MAX_HISTORY = 40;

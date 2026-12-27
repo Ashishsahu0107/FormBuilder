@@ -23,26 +23,26 @@ import {
   Pencil,
   Check,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/shared/components/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { FieldRenderer } from "../fields/FieldRenderer";
+} from "@/shared/components/ui/dialog";
+import { FieldRenderer } from "@/features/form-builder/fields/FieldRenderer";
 import {
   DEFAULT_PRINT_SETTINGS,
   getPaperDimensionsPx,
   toPx,
-} from "../../constants/paper-sizes";
-import type { PaperSize } from "../../types/print";
+} from "@/features/form-builder/print/paper-sizes";
+import type { PaperSize } from "@/features/form-builder/types/print";
 import type {
   FormField,
   FormSchema,
   FormSection,
   FormSettings,
-} from "../../types/schema";
+} from "@/features/form-builder/types/schema";
 
 type ResizeDirection = "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw";
 
@@ -52,8 +52,7 @@ const RESIZE_HANDLES: {
 }[] = [
   {
     dir: "nw",
-    className:
-      "-top-1.5 -left-1.5 w-3 h-3 rounded-xs cursor-nwse-resize",
+    className: "-top-1.5 -left-1.5 w-3 h-3 rounded-xs cursor-nwse-resize",
   },
   {
     dir: "n",
@@ -62,8 +61,7 @@ const RESIZE_HANDLES: {
   },
   {
     dir: "ne",
-    className:
-      "-top-1.5 -right-1.5 w-3 h-3 rounded-xs cursor-nesw-resize",
+    className: "-top-1.5 -right-1.5 w-3 h-3 rounded-xs cursor-nesw-resize",
   },
   {
     dir: "e",
@@ -72,8 +70,7 @@ const RESIZE_HANDLES: {
   },
   {
     dir: "se",
-    className:
-      "-bottom-1.5 -right-1.5 w-3 h-3 rounded-xs cursor-nwse-resize",
+    className: "-bottom-1.5 -right-1.5 w-3 h-3 rounded-xs cursor-nwse-resize",
   },
   {
     dir: "s",
@@ -82,8 +79,7 @@ const RESIZE_HANDLES: {
   },
   {
     dir: "sw",
-    className:
-      "-bottom-1.5 -left-1.5 w-3 h-3 rounded-xs cursor-nesw-resize",
+    className: "-bottom-1.5 -left-1.5 w-3 h-3 rounded-xs cursor-nesw-resize",
   },
   {
     dir: "w",
@@ -182,7 +178,7 @@ function SortableFieldCard({
 
   useEffect(() => {
     return () => {
-      document.body.style.userSelect = "";
+      document.body.classList.remove("select-none");
     };
   }, []);
 
@@ -211,7 +207,7 @@ function SortableFieldCard({
     let latestWidth = startW;
     let latestHeight = startH;
 
-    document.body.style.userSelect = "none";
+    document.body.classList.add("select-none");
 
     const computeMetrics = (clientX: number, clientY: number) => {
       let nextW = startW;
@@ -239,15 +235,19 @@ function SortableFieldCard({
         sectionCols > 1
           ? Math.max(
               1,
-              Math.min(sectionCols, Math.round((nextW / gridWidth) * sectionCols)),
+              Math.min(
+                sectionCols,
+                Math.round((nextW / gridWidth) * sectionCols),
+              ),
             )
           : 1;
-      const pct = Math.max(20, Math.min(100, Math.round((nextW / gridWidth) * 100)));
+      const pct = Math.max(
+        20,
+        Math.min(100, Math.round((nextW / gridWidth) * 100)),
+      );
 
       const widthLabel =
-        sectionCols > 1
-          ? `${snappedCols}/${sectionCols} cols`
-          : `${pct}%`;
+        sectionCols > 1 ? `${snappedCols}/${sectionCols} cols` : `${pct}%`;
       const heightLabel = `${Math.round(nextH)}px`;
 
       setLiveResize({
@@ -265,7 +265,7 @@ function SortableFieldCard({
     const onPointerUp = () => {
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
-      document.body.style.userSelect = "";
+      document.body.classList.remove("select-none");
       setLiveResize(null);
 
       const nextLayout: NonNullable<FormField["layout"]> = {
@@ -334,11 +334,7 @@ function SortableFieldCard({
       }}
       className={`group relative rounded-lg border bg-white p-3.5 transition-all cursor-pointer ${
         isDragging ? "opacity-40 shadow-lg ring-2 ring-blue-400" : ""
-      } ${
-        isOver && !isDragging
-          ? "border-t-4 border-t-blue-500"
-          : ""
-      } ${
+      } ${isOver && !isDragging ? "border-t-4 border-t-blue-500" : ""} ${
         isSelected
           ? "border-blue-500 ring-2 ring-blue-100 shadow-sm"
           : "border-gray-200 hover:border-gray-300"
@@ -627,6 +623,13 @@ interface FormCanvasProps {
   onUpdateSettings?: (updates: Partial<FormSettings>) => void;
 }
 
+const DEFAULT_PAPER_MARGINS = {
+  top: 15,
+  right: 15,
+  bottom: 15,
+  left: 15,
+};
+
 export function FormCanvas({
   schema,
   selectedFieldId,
@@ -654,7 +657,9 @@ export function FormCanvas({
   const [editingStepId, setEditingStepId] = useState<string | null>(null);
   const [editingStepTitle, setEditingStepTitle] = useState("");
   const paperContentRef = useRef<HTMLDivElement | null>(null);
+  const workspaceRef = useRef<HTMLDivElement | null>(null);
   const [contentHeightPx, setContentHeightPx] = useState(0);
+  const [workspaceWidth, setWorkspaceWidth] = useState(0);
 
   const paperLayout = schema.settings?.paperLayout || {};
   const paperSize: PaperSize = paperLayout.paperSize || "A4";
@@ -662,12 +667,7 @@ export function FormCanvas({
   const unit = paperLayout.unit || "mm";
   const customWidth = paperLayout.customWidth || 210;
   const customHeight = paperLayout.customHeight || 297;
-  const margins = paperLayout.margins || {
-    top: 15,
-    right: 15,
-    bottom: 15,
-    left: 15,
-  };
+  const margins = paperLayout.margins || DEFAULT_PAPER_MARGINS;
   const zoom = paperLayout.zoom || 0.9;
 
   const dims = getPaperDimensionsPx({
@@ -693,6 +693,22 @@ export function FormCanvas({
     ro.observe(el);
     return () => ro.disconnect();
   }, [schema, paperSize, orientation, margins, zoom]);
+
+  useEffect(() => {
+    const ws = workspaceRef.current;
+    if (!ws) return;
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width ?? ws.clientWidth;
+      if (w > 0) setWorkspaceWidth(w);
+    });
+    ro.observe(ws);
+    return () => ro.disconnect();
+  }, []);
+
+  const effectiveZoom =
+    workspaceWidth > 0
+      ? Math.min(zoom, Math.max(0.32, (workspaceWidth - 32) / dims.widthPx))
+      : zoom;
 
   const updatePaperLayout = (
     patch: Partial<NonNullable<FormSettings["paperLayout"]>>,
@@ -1019,34 +1035,37 @@ export function FormCanvas({
       </div>
 
       {/* Scrollable Paper Workspace */}
-      <div className="flex-1 overflow-auto p-4 sm:p-8 flex justify-center items-start">
+      <div
+        ref={workspaceRef}
+        className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-8 flex justify-center items-start bg-slate-100/80"
+      >
         <div
           style={{
-            width: `${dims.widthPx * zoom}px`,
-            minHeight: `${Math.max(dims.heightPx, contentHeightPx) * zoom}px`,
+            width: `${dims.widthPx * effectiveZoom}px`,
+            minHeight: `${Math.max(dims.heightPx, contentHeightPx) * effectiveZoom}px`,
           }}
         >
           <div
             ref={paperContentRef}
-            className="relative bg-white shadow-xl border border-gray-300 origin-top-left box-border overflow-x-hidden"
+            className="relative bg-white shadow-[0_10px_35px_rgba(15,23,42,0.1)] border border-gray-300/90 rounded-[2px] origin-top-left box-border overflow-x-hidden"
             style={{
               width: `${dims.widthPx}px`,
               minHeight: `${dims.heightPx}px`,
-              transform: `scale(${zoom})`,
+              transform: `scale(${effectiveZoom})`,
               paddingTop: `${mTop}px`,
               paddingRight: `${mRight}px`,
               paddingBottom: `${mBottom}px`,
               paddingLeft: `${mLeft}px`,
             }}
           >
-            {/* Margin Guide Frame */}
+            {/* Printable Margin Guide */}
             <div
-              className="pointer-events-none absolute inset-0"
+              className="pointer-events-none absolute border border-dashed border-slate-200/90"
               style={{
-                borderTop: `${mTop}px solid rgba(243, 244, 246, 0.35)`,
-                borderRight: `${mRight}px solid rgba(243, 244, 246, 0.35)`,
-                borderBottom: `${mBottom}px solid rgba(243, 244, 246, 0.35)`,
-                borderLeft: `${mLeft}px solid rgba(243, 244, 246, 0.35)`,
+                top: `${mTop}px`,
+                right: `${mRight}px`,
+                bottom: `${mBottom}px`,
+                left: `${mLeft}px`,
               }}
             />
 
@@ -1065,9 +1084,9 @@ export function FormCanvas({
 
             <div className="relative z-10 space-y-6">
               {/* Form Title Card */}
-              <div className="bg-white rounded-xl border border-gray-200 shadow-xs overflow-hidden">
-                <div className="h-2 bg-blue-600" />
-                <div className="p-5">
+              <div className="bg-white rounded-xl border border-gray-200/90 shadow-xs overflow-hidden">
+                <div className="h-1.5 bg-gradient-to-r from-blue-600 to-indigo-600" />
+                <div className="p-5 sm:p-6">
                   {schema.settings?.logoUrl && (
                     <img
                       src={schema.settings.logoUrl}
@@ -1075,11 +1094,11 @@ export function FormCanvas({
                       className="h-10 mb-3 object-contain"
                     />
                   )}
-                  <h1 className="text-2xl font-bold text-gray-900 break-words">
+                  <h1 className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight break-words">
                     {schema.title || "Untitled Form"}
                   </h1>
                   {schema.description && (
-                    <p className="text-sm text-gray-500 mt-1 break-words">
+                    <p className="text-sm text-gray-600 mt-1.5 leading-relaxed break-words">
                       {schema.description}
                     </p>
                   )}
@@ -1151,7 +1170,13 @@ export function FormCanvas({
         <DialogContent className="max-w-sm bg-white rounded-xl p-6">
           <DialogHeader>
             <DialogTitle className="text-base font-bold text-gray-900">
-              Delete {confirmDelete?.type === "section" ? (isMultiStep ? "Step" : "Section") : "Field"}?
+              Delete{" "}
+              {confirmDelete?.type === "section"
+                ? isMultiStep
+                  ? "Step"
+                  : "Section"
+                : "Field"}
+              ?
             </DialogTitle>
           </DialogHeader>
           <p className="text-xs text-gray-600 mt-1">

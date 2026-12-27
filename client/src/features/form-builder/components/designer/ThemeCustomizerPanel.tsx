@@ -11,13 +11,16 @@ import {
   Plus,
   Upload,
 } from "lucide-react";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
-import { PRESET_THEMES, COLOR_PALETTES } from "../../constants/themes";
+import { Input } from "@/shared/components/ui/input";
+import { Label } from "@/shared/components/ui/label";
+import { Button } from "@/shared/components/ui/button";
+import {
+  PRESET_THEMES,
+  COLOR_PALETTES,
+} from "@/features/form-builder/utils/themes";
 import { sanitizeCss } from "../../utils/theme-tokens";
 import type { FormThemeConfig } from "../../types/theme";
-import type { SavedThemeRecord } from "../../services/themes.service";
+import type { SavedThemeRecord } from "@/features/form-builder/api/themes.service";
 
 interface ThemeCustomizerPanelProps {
   theme: FormThemeConfig;
@@ -34,12 +37,7 @@ interface ThemeCustomizerPanelProps {
 }
 
 type DesignerTab =
-  | "themes"
-  | "colors"
-  | "typography"
-  | "layout"
-  | "inputs"
-  | "branding";
+  "themes" | "colors" | "typography" | "layout" | "inputs" | "branding";
 
 function ColorInput({
   label,
@@ -887,9 +885,7 @@ export function ThemeCustomizerPanel({
               <ColorInput
                 label="Hover Background"
                 value={theme.button.hoverBgColor}
-                onChange={(v) =>
-                  onUpdateSection("button", { hoverBgColor: v })
-                }
+                onChange={(v) => onUpdateSection("button", { hoverBgColor: v })}
               />
             </div>
           </div>
@@ -932,9 +928,7 @@ export function ThemeCustomizerPanel({
                 <ImageUploadInput
                   label="Background Image"
                   value={theme.branding.bgImage}
-                  onChange={(v) =>
-                    onUpdateSection("branding", { bgImage: v })
-                  }
+                  onChange={(v) => onUpdateSection("branding", { bgImage: v })}
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">

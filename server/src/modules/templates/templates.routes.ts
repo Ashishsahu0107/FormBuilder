@@ -75,6 +75,15 @@ router.post(
     try {
       const template = await Template.findById(req.params.id);
       if (!template) return sendError(res, "Template not found", 404);
+      const isPrivileged =
+        req.user!.role === "ADMIN" || req.user!.role === "SUPER_ADMIN";
+      if (
+        !template.isPublic &&
+        !isPrivileged &&
+        template.createdBy?.toString() !== req.user!.id
+      ) {
+        return sendError(res, "Unauthorized to access this template", 403);
+      }
 
       const userId = req.user!.id;
       const idx = template.favorites.indexOf(userId);
@@ -97,6 +106,15 @@ router.post(
     try {
       const orig = await Template.findById(req.params.id);
       if (!orig) return sendError(res, "Template not found", 404);
+      const isPrivileged =
+        req.user!.role === "ADMIN" || req.user!.role === "SUPER_ADMIN";
+      if (
+        !orig.isPublic &&
+        !isPrivileged &&
+        orig.createdBy?.toString() !== req.user!.id
+      ) {
+        return sendError(res, "Unauthorized to duplicate this template", 403);
+      }
 
       const copy = await Template.create({
         title: `${orig.title} (Copy)`,
@@ -123,6 +141,15 @@ router.post(
     try {
       const template = await Template.findById(req.params.id);
       if (!template) return sendError(res, "Template not found", 404);
+      const isPrivileged =
+        req.user!.role === "ADMIN" || req.user!.role === "SUPER_ADMIN";
+      if (
+        !template.isPublic &&
+        !isPrivileged &&
+        template.createdBy?.toString() !== req.user!.id
+      ) {
+        return sendError(res, "Unauthorized to use this template", 403);
+      }
 
       const title =
         (req.body?.title as string)?.trim() || `${template.title} (Copy)`;

@@ -1,4 +1,5 @@
 import { Router, Request, Response } from "express";
+import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import rateLimit from "express-rate-limit";
@@ -28,7 +29,7 @@ const authLimiter = rateLimit({
 const registerSchema = z.object({
   name: z.string().min(1, "Name is required"),
   email: z.string().email(),
-  password: z.string().min(4, "Password must be at least 4 characters"),
+  password: z.string().min(6, "Password must be at least 6 characters"),
 });
 
 const loginSchema = z.object({
@@ -63,7 +64,13 @@ router.post(
       const user = await User.create({ name, email, password: hashed });
 
       const token = jwt.sign(
-        { id: user.id, email: user.email, role: user.role, name: user.name },
+        {
+          id: user.id,
+          email: user.email,
+          role: user.role,
+          name: user.name,
+          tokenVersion: user.tokenVersion ?? 0,
+        },
         config.jwtSecret,
         { expiresIn: config.jwtExpiresIn as any },
       );
@@ -118,7 +125,13 @@ router.post(
         }).catch(() => {});
       }
       const token = jwt.sign(
-        { id: user.id, email: user.email, role: user.role, name: user.name },
+        {
+          id: user.id,
+          email: user.email,
+          role: user.role,
+          name: user.name,
+          tokenVersion: user.tokenVersion ?? 0,
+        },
         config.jwtSecret,
         { expiresIn: config.jwtExpiresIn as any },
       );
@@ -132,6 +145,18 @@ router.post(
     }
   },
 );
+
+// --- POST /api/auth/logout ---
+router.post("/logout", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    await User.findByIdAndUpdate(req.user!.id, { $inc: { tokenVersion: 1 } });
+    res.clearCookie("token");
+    return sendSuccess(res, null, "Logged out successfully");
+  } catch (error) {
+    console.error("[POST /auth/logout]", error);
+    return sendError(res, "Logout failed");
+  }
+});
 
 // --- GET /api/auth/me ---
 router.get("/me", authenticate, async (req: AuthRequest, res: Response) => {
@@ -152,11 +177,12 @@ const forgotPasswordSchema = z.object({
 const resetPasswordSchema = z.object({
   email: z.string().email(),
   otp: z.string().length(6, "OTP must be 6 digits"),
-  password: z.string().min(4, "Password must be at least 4 characters"),
+  password: z.string().min(6, "Password must be at least 6 characters"),
 });
 
 router.post(
   "/forgot-password",
+  authLimiter,
   validate(forgotPasswordSchema),
   async (req: Request, res: Response) => {
     try {
@@ -170,15 +196,19 @@ router.post(
         );
       }
 
-      const resetToken = Math.floor(100000 + Math.random() * 900000).toString();
-      const resetTokenExpiry = new Date(Date.now() + 1 * 60 * 60 * 1000); // 1 hour
+      const otp = crypto.randomInt(100000, 1000000).toString();
+      const hashedOtp = crypto.createHash("sha256").update(otp).digest("hex");
+      const resetTokenExpiry = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
 
-      await User.findByIdAndUpdate(user.id, { resetToken, resetTokenExpiry });
+      await User.findByIdAndUpdate(user.id, {
+        resetToken: hashedOtp,
+        resetTokenExpiry,
+      });
 
       const emailSent = await sendEmail(
         email,
         "Password Reset OTP",
-        `Your OTP for password reset is: ${resetToken}. It is valid for 1 hour.`,
+        `Your OTP for password reset is: ${otp}. It is valid for 15 minutes.`,
       );
 
       if (!emailSent) {
@@ -195,13 +225,15 @@ router.post(
 
 router.post(
   "/reset-password",
+  authLimiter,
   validate(resetPasswordSchema),
   async (req: Request, res: Response) => {
     try {
       const { email, otp, password } = req.body;
+      const hashedOtp = crypto.createHash("sha256").update(otp).digest("hex");
       const user = await User.findOne({
         email: email,
-        resetToken: otp,
+        resetToken: hashedOtp,
         resetTokenExpiry: { $gt: new Date() },
       });
 
@@ -212,6 +244,7 @@ router.post(
       const hashed = await bcrypt.hash(password, 12);
       await User.findByIdAndUpdate(user.id, {
         password: hashed,
+        $inc: { tokenVersion: 1 },
         $unset: { resetToken: 1, resetTokenExpiry: 1 },
       });
 

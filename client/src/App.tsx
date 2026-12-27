@@ -1,170 +1,176 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { AuthProvider, useAuth } from "@/lib/auth/AuthContext";
-import { ErrorBoundary } from "@/components/common/ErrorBoundary";
-import { LoginPage } from "./app/auth/LoginPage";
-import { RegisterPage } from "./app/auth/RegisterPage";
-import { ForgotPasswordPage } from "./app/auth/ForgotPasswordPage";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { queryClient } from "@/shared/api/queryClient";
+import { AuthProvider, useAuth } from "@/features/auth/hooks/useAuth";
+import { ErrorBoundary } from "@/shared/components/common/ErrorBoundary";
+import { LoginPage } from "@/features/auth/pages/LoginPage";
+import { RegisterPage } from "@/features/auth/pages/RegisterPage";
+import { ForgotPasswordPage } from "@/features/auth/pages/ForgotPasswordPage";
 
 // Route-based code splitting
 const DashboardPage = lazy(() =>
-  import("./app/dashboard/DashboardPage").then((m) => ({
+  import("@/features/dashboard/pages/DashboardPage").then((m) => ({
     default: m.DashboardPage,
   })),
 );
 const FormsManagementPage = lazy(() =>
-  import("./app/dashboard/FormsManagementPage").then((m) => ({
+  import("@/features/forms/pages/FormsManagementPage").then((m) => ({
     default: m.FormsManagementPage,
   })),
 );
 const ResponsesPage = lazy(() =>
-  import("./app/dashboard/ResponsesPage").then((m) => ({
+  import("@/features/submissions/pages/ResponsesPage").then((m) => ({
     default: m.ResponsesPage,
   })),
 );
 const AnalyticsPage = lazy(() =>
-  import("./app/dashboard/AnalyticsPage").then((m) => ({
+  import("@/features/analytics/pages/AnalyticsPage").then((m) => ({
     default: m.AnalyticsPage,
   })),
 );
 const TemplatesPage = lazy(() =>
-  import("./app/dashboard/TemplatesPage").then((m) => ({
+  import("@/features/templates/pages/TemplatesPage").then((m) => ({
     default: m.TemplatesPage,
   })),
 );
 const TeamPage = lazy(() =>
-  import("./app/dashboard/TeamPage").then((m) => ({ default: m.TeamPage })),
+  import("@/features/team/pages/TeamPage").then((m) => ({
+    default: m.TeamPage,
+  })),
 );
 const SettingsPage = lazy(() =>
-  import("./app/dashboard/SettingsPage").then((m) => ({
+  import("@/features/settings/pages/SettingsPage").then((m) => ({
     default: m.SettingsPage,
   })),
 );
 const HelpSupportPage = lazy(() =>
-  import("./app/dashboard/HelpSupportPage").then((m) => ({
+  import("@/features/support/pages/HelpSupportPage").then((m) => ({
     default: m.HelpSupportPage,
   })),
 );
 const FormAccessAutomationPage = lazy(() =>
-  import("./app/dashboard/FormAccessAutomationPage").then((m) => ({
-    default: m.FormAccessAutomationPage,
-  })),
+  import("@/features/access-automation/pages/FormAccessAutomationPage").then(
+    (m) => ({
+      default: m.FormAccessAutomationPage,
+    }),
+  ),
 );
 const BuilderPage = lazy(() =>
-  import("./app/forms/BuilderPage").then((m) => ({ default: m.BuilderPage })),
+  import("@/features/form-builder/pages/BuilderPage").then((m) => ({
+    default: m.BuilderPage,
+  })),
 );
 const DesignPage = lazy(() =>
-  import("./app/forms/DesignPage").then((m) => ({ default: m.DesignPage })),
+  import("@/features/form-builder/pages/DesignPage").then((m) => ({
+    default: m.DesignPage,
+  })),
 );
 const PreviewPage = lazy(() =>
-  import("./app/forms/PreviewPage").then((m) => ({ default: m.PreviewPage })),
+  import("@/features/form-builder/preview/PreviewPage").then((m) => ({
+    default: m.PreviewPage,
+  })),
 );
 const PrintDesignerPage = lazy(() =>
-  import("./app/forms/PrintDesignerPage").then((m) => ({
+  import("@/features/form-builder/pages/PrintDesignerPage").then((m) => ({
     default: m.PrintDesignerPage,
   })),
 );
 const SubmissionsPage = lazy(() =>
-  import("./app/submissions/SubmissionsPage").then((m) => ({
+  import("@/features/submissions/pages/SubmissionsPage").then((m) => ({
     default: m.SubmissionsPage,
   })),
 );
 const SubmissionDetailPage = lazy(() =>
-  import("./app/submissions/SubmissionDetailPage").then((m) => ({
+  import("@/features/submissions/pages/SubmissionDetailPage").then((m) => ({
     default: m.SubmissionDetailPage,
   })),
 );
 const PublicFormPage = lazy(() =>
-  import("./app/public/PublicFormPage").then((m) => ({
+  import("@/features/public/pages/PublicFormPage").then((m) => ({
     default: m.PublicFormPage,
   })),
 );
 const LandingPage = lazy(() =>
-  import("./app/public/LandingPage").then((m) => ({
+  import("@/features/public/pages/LandingPage").then((m) => ({
     default: m.LandingPage,
   })),
 );
 const DemoPage = lazy(() =>
-  import("./app/public/DemoPage").then((m) => ({
+  import("@/features/public/pages/DemoPage").then((m) => ({
     default: m.DemoPage,
   })),
 );
 const NotFoundPage = lazy(() =>
-  import("./app/NotFoundPage").then((m) => ({
+  import("@/features/public/pages/NotFoundPage").then((m) => ({
     default: m.NotFoundPage,
-  })),
-);
-const TemplateEditorPage = lazy(() =>
-  import("./app/template-editor/TemplateEditorPage").then((m) => ({
-    default: m.TemplateEditorPage,
   })),
 );
 
 // Super Admin lazy chunks
 const AdminOverviewPage = lazy(() =>
-  import("./app/admin/AdminOverviewPage").then((m) => ({
+  import("@/features/admin/pages/AdminOverviewPage").then((m) => ({
     default: m.AdminOverviewPage,
   })),
 );
 const AdminUsersPage = lazy(() =>
-  import("./app/admin/AdminUsersPage").then((m) => ({
+  import("@/features/admin/pages/AdminUsersPage").then((m) => ({
     default: m.AdminUsersPage,
   })),
 );
 const AdminUserDetailPage = lazy(() =>
-  import("./app/admin/AdminUserDetailPage").then((m) => ({
+  import("@/features/admin/pages/AdminUserDetailPage").then((m) => ({
     default: m.AdminUserDetailPage,
   })),
 );
 const AdminWorkspacesPage = lazy(() =>
-  import("./app/admin/AdminWorkspacesPage").then((m) => ({
+  import("@/features/admin/pages/AdminWorkspacesPage").then((m) => ({
     default: m.AdminWorkspacesPage,
   })),
 );
 const AdminFormsPage = lazy(() =>
-  import("./app/admin/AdminFormsPage").then((m) => ({
+  import("@/features/admin/pages/AdminFormsPage").then((m) => ({
     default: m.AdminFormsPage,
   })),
 );
 const AdminPlansPage = lazy(() =>
-  import("./app/admin/AdminPlansPage").then((m) => ({
+  import("@/features/admin/pages/AdminPlansPage").then((m) => ({
     default: m.AdminPlansPage,
   })),
 );
 const AdminSubscriptionsPage = lazy(() =>
-  import("./app/admin/AdminSubscriptionsPage").then((m) => ({
+  import("@/features/admin/pages/AdminSubscriptionsPage").then((m) => ({
     default: m.AdminSubscriptionsPage,
   })),
 );
 const AdminPaymentsPage = lazy(() =>
-  import("./app/admin/AdminPaymentsPage").then((m) => ({
+  import("@/features/admin/pages/AdminPaymentsPage").then((m) => ({
     default: m.AdminPaymentsPage,
   })),
 );
 const AdminRevenuePage = lazy(() =>
-  import("./app/admin/AdminRevenuePage").then((m) => ({
+  import("@/features/admin/pages/AdminRevenuePage").then((m) => ({
     default: m.AdminRevenuePage,
   })),
 );
 const AdminTemplatesPage = lazy(() =>
-  import("./app/admin/AdminTemplatesPage").then((m) => ({
+  import("@/features/admin/pages/AdminTemplatesPage").then((m) => ({
     default: m.AdminTemplatesPage,
   })),
 );
 const AdminSupportPage = lazy(() =>
-  import("./app/admin/AdminSupportPage").then((m) => ({
+  import("@/features/admin/pages/AdminSupportPage").then((m) => ({
     default: m.AdminSupportPage,
   })),
 );
 const AdminAuditLogsPage = lazy(() =>
-  import("./app/admin/AdminAuditLogsPage").then((m) => ({
+  import("@/features/admin/pages/AdminAuditLogsPage").then((m) => ({
     default: m.AdminAuditLogsPage,
   })),
 );
 const AdminSettingsPage = lazy(() =>
-  import("./app/admin/AdminSettingsPage").then((m) => ({
+  import("@/features/admin/pages/AdminSettingsPage").then((m) => ({
     default: m.AdminSettingsPage,
   })),
 );
@@ -184,11 +190,11 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function HomeRoute() {
+function GuestRoute({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuth();
   if (isLoading) return <PageLoader />;
-  if (!user) return <LandingPage />;
-  return <DashboardPage />;
+  if (user) return <Navigate to="/dashboard" replace />;
+  return <>{children}</>;
 }
 
 const ADMIN_ROLES = ["SUPER_ADMIN", "ADMIN", "SUPPORT_ADMIN", "FINANCE_ADMIN"];
@@ -200,18 +206,6 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
   if (!ADMIN_ROLES.includes(user.role)) return <Navigate to="/" />;
   return <>{children}</>;
 }
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: 1,
-      staleTime: 60 * 1000,
-      gcTime: 10 * 60 * 1000,
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: true,
-    },
-  },
-});
 
 export default function App() {
   return (
@@ -225,14 +219,48 @@ export default function App() {
           <BrowserRouter>
             <Suspense fallback={<PageLoader />}>
               <Routes>
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/register" element={<RegisterPage />} />
+                <Route
+                  path="/login"
+                  element={
+                    <GuestRoute>
+                      <LoginPage />
+                    </GuestRoute>
+                  }
+                />
+                <Route
+                  path="/register"
+                  element={
+                    <GuestRoute>
+                      <RegisterPage />
+                    </GuestRoute>
+                  }
+                />
                 <Route path="/demo" element={<DemoPage />} />
                 <Route
                   path="/forgot-password"
-                  element={<ForgotPasswordPage />}
+                  element={
+                    <GuestRoute>
+                      <ForgotPasswordPage />
+                    </GuestRoute>
+                  }
                 />
-                <Route path="/" element={<HomeRoute />} />
+                <Route path="/" element={<LandingPage />} />
+                <Route
+                  path="/dashboard"
+                  element={
+                    <ProtectedRoute>
+                      <DashboardPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/overview"
+                  element={
+                    <ProtectedRoute>
+                      <DashboardPage />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/forms"
                   element={
@@ -447,22 +475,6 @@ export default function App() {
                   element={
                     <ProtectedRoute>
                       <PrintDesignerPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/template-editor"
-                  element={
-                    <ProtectedRoute>
-                      <TemplateEditorPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/template-editor/:templateId"
-                  element={
-                    <ProtectedRoute>
-                      <TemplateEditorPage />
                     </ProtectedRoute>
                   }
                 />

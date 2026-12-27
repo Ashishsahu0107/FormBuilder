@@ -1,13 +1,13 @@
 import { useState, useMemo } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import { Search, Plus } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { Input } from "@/shared/components/ui/input";
 import {
   FIELD_CATEGORIES,
   FIELD_REGISTRY,
   type FieldDefinition,
-} from "../../constants/field-registry";
-import type { FieldType } from "../../types/schema";
+} from "@/features/form-builder/utils/field-registry";
+import type { FieldType } from "@/features/form-builder/types/schema";
 
 interface DraggableFieldItemProps {
   definition: FieldDefinition;

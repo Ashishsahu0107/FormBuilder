@@ -1,0 +1,27 @@
+{
+  "version": "0.2",
+  "language": "en",
+  "ignorePaths": ["node_modules", "dist"],
+  "words": [
+    "automations",
+    "CGNAT",
+    "changeme",
+    "dejavu",
+    "formbuilder",
+    "maxlength",
+    "Nirmala",
+    "notif",
+    "Noto",
+    "officedocument",
+    "openxmlformats",
+    "qrcode",
+    "segoeui",
+    "spreadsheetml",
+    "undash",
+    "unstar",
+    "unsuspended",
+    "uuidv",
+    "virtuals",
+    "whsec"
+  ]
+}

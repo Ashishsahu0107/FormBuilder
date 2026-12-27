@@ -165,7 +165,18 @@ export interface FormSettings {
   requireAuth?: boolean;
   paperLayout?: {
     enabled?: boolean;
-    paperSize?: "A0" | "A1" | "A2" | "A3" | "A4" | "A5" | "A6" | "Letter" | "Legal" | "Tabloid" | "Custom";
+    paperSize?:
+      | "A0"
+      | "A1"
+      | "A2"
+      | "A3"
+      | "A4"
+      | "A5"
+      | "A6"
+      | "Letter"
+      | "Legal"
+      | "Tabloid"
+      | "Custom";
     orientation?: "portrait" | "landscape";
     unit?: "mm" | "in";
     customWidth?: number;

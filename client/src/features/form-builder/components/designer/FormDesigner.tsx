@@ -26,10 +26,10 @@ import {
   buildBackgroundStyle,
   getFormWidthClass,
 } from "../../utils/theme-tokens";
-import { Button } from "@/components/ui/button";
-import type { FormSchema } from "../../types/schema";
+import { Button } from "@/shared/components/ui/button";
+import type { FormSchema } from "@/features/form-builder/types/schema";
 import type { FormThemeConfig } from "../../types/theme";
-import type { SavedThemeRecord } from "../../services/themes.service";
+import type { SavedThemeRecord } from "@/features/form-builder/api/themes.service";
 
 interface FormDesignerProps {
   formTitle: string;

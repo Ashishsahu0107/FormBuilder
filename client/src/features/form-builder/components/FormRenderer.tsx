@@ -7,14 +7,14 @@ import type {
   Condition,
 } from "../types/schema";
 import type { FormThemeConfig } from "../types/theme";
-import { mergeThemeConfig } from "../constants/themes";
+import { mergeThemeConfig } from "@/features/form-builder/utils/themes";
+import { buildThemeCssVariables, sanitizeCss } from "../utils/theme-tokens";
 import {
-  buildThemeCssVariables,
-  sanitizeCss,
-} from "../utils/theme-tokens";
-import { validateFieldValue, validateSchemaValues } from "../utils/validation";
-import { evaluateFormula } from "../utils/calculation";
-import { FieldRenderer } from "./fields/FieldRenderer";
+  validateFieldValue,
+  validateSchemaValues,
+} from "@/features/form-builder/logic/validation";
+import { evaluateFormula } from "@/features/form-builder/logic/calculation";
+import { FieldRenderer } from "@/features/form-builder/fields/FieldRenderer";
 
 interface FormRendererProps {
   schema: FormSchema;
@@ -120,9 +120,11 @@ export function FormRenderer({
     return {};
   });
 
-  useEffect(() => {
+  const [prevInitialValues, setPrevInitialValues] = useState(initialValues);
+  if (initialValues !== prevInitialValues) {
+    setPrevInitialValues(initialValues);
     if (initialValues) setValues(initialValues);
-  }, [initialValues]);
+  }
 
   useEffect(() => {
     if (mode === "public" && schema.id && Object.keys(values).length > 0) {
@@ -559,7 +561,9 @@ export function FormRenderer({
                 <div
                   key={sec.id}
                   className={`flex items-center ${
-                    idx < schema.sections.length - 1 ? "flex-1 min-w-[120px]" : "shrink-0"
+                    idx < schema.sections.length - 1
+                      ? "flex-1 min-w-[120px]"
+                      : "shrink-0"
                   }`}
                 >
                   <button

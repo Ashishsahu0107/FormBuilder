@@ -36,7 +36,16 @@ export function createApp() {
 
   app.set("trust proxy", 1);
   app.set("etag", false);
-  app.use(helmet());
+  app.use(
+    helmet({
+      referrerPolicy: { policy: "strict-origin-when-cross-origin" },
+      // cspell:ignore hsts
+      hsts:
+        config.nodeEnv === "production"
+          ? { maxAge: 31536000, includeSubDomains: true }
+          : false,
+    }),
+  );
   app.use(compression());
   app.use(requestContext);
 
@@ -58,14 +67,18 @@ export function createApp() {
     .map((s) => s.trim())
     .filter(Boolean);
 
+  const isDevLocalOrigin = (origin: string) =>
+    /^https?:\/\/(localhost|127\.0\.0\.1|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(:\d+)?$/.test(
+      origin,
+    );
+
   app.use(
     cors({
       origin: (origin, callback) => {
         if (
           !origin ||
           allowedOrigins.includes(origin) ||
-          (config.nodeEnv !== "production" &&
-            origin.startsWith("http://localhost:"))
+          (config.nodeEnv !== "production" && isDevLocalOrigin(origin))
         ) {
           callback(null, true);
         } else {
@@ -92,7 +105,7 @@ export function createApp() {
     app.use(morgan(config.nodeEnv === "development" ? "dev" : "combined"));
   }
   app.use(express.json({ limit: "10mb" }));
-  app.use(express.urlencoded({ extended: true }));
+  app.use(express.urlencoded({ extended: true, limit: "10mb" }));
   app.use(cookieParser());
   app.use(sanitizeNoSql);
 

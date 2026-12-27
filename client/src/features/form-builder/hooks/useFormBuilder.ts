@@ -8,7 +8,7 @@ import type {
   FieldType,
   LogicRule,
 } from "../types/schema";
-import { createFieldFromType } from "../constants/field-registry";
+import { createFieldFromType } from "@/features/form-builder/utils/field-registry";
 
 const MAX_HISTORY = 50;
 
@@ -126,8 +126,23 @@ export function useFormBuilder(
       isSavingInFlightRef.current = true;
       setSaveStatus("saving");
       try {
-        await onSave(target);
-        lastSavedJsonRef.current = serialized;
+        let nextTarget: FormSchema | null = target;
+        let nextSerialized = serialized;
+        while (nextTarget) {
+          await onSave(nextTarget);
+          lastSavedJsonRef.current = nextSerialized;
+          const queued = queuedSchemaRef.current;
+          queuedSchemaRef.current = null;
+          if (queued) {
+            const queuedSerialized = JSON.stringify(queued);
+            if (queuedSerialized !== lastSavedJsonRef.current) {
+              nextTarget = queued;
+              nextSerialized = queuedSerialized;
+              continue;
+            }
+          }
+          nextTarget = null;
+        }
         setIsDirty(false);
         setSaveStatus("saved");
         setLastSavedAt(new Date());
@@ -136,14 +151,6 @@ export function useFormBuilder(
         throw err;
       } finally {
         isSavingInFlightRef.current = false;
-        const queued = queuedSchemaRef.current;
-        if (queued) {
-          queuedSchemaRef.current = null;
-          const queuedSerialized = JSON.stringify(queued);
-          if (queuedSerialized !== lastSavedJsonRef.current) {
-            saveNow(queued).catch(() => {});
-          }
-        }
       }
     },
     [onSave],
@@ -166,7 +173,11 @@ export function useFormBuilder(
   // Flush pending dirty changes on tab hide or unmount
   useEffect(() => {
     const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden" && isDirtyRef.current && onSave) {
+      if (
+        document.visibilityState === "hidden" &&
+        isDirtyRef.current &&
+        onSave
+      ) {
         saveNow(latestSchemaRef.current).catch(() => {});
       }
     };

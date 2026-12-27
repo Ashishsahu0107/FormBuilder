@@ -11,6 +11,7 @@ import { User } from "@/models/User.model";
 import { authenticate, AuthRequest } from "@/middleware/auth.middleware";
 import { config } from "@/config";
 import { sendSuccess, sendError } from "@/utils/response";
+import { escapeRegex, sanitizeSpreadsheetCell } from "@/utils/sanitize";
 import { dispatchFormLifecycleWebhook } from "@/utils/automation-dispatcher";
 import { processDueSchedules } from "@/workers/scheduler.worker";
 
@@ -409,7 +410,7 @@ async function buildPrintHistoryFilter(req: AuthRequest) {
   }
 
   if (req.query.search) {
-    const rx = new RegExp(String(req.query.search).trim(), "i");
+    const rx = new RegExp(escapeRegex(String(req.query.search).trim()), "i");
     query.$and = query.$and || [];
     query.$and.push({
       $or: [{ formTitle: rx }, { userName: rx }, { paperSize: rx }, { layoutType: rx }],
@@ -484,12 +485,12 @@ router.get(
       const rows = items.map((item: any) => ({
         id: String(item._id),
         formId: item.formId,
-        formTitle: item.formTitle || "",
-        userName: item.userName || item.userId,
-        action: item.action,
-        mode: item.mode,
-        paperSize: item.paperSize,
-        layoutType: item.layoutType || "Standard",
+        formTitle: sanitizeSpreadsheetCell(item.formTitle || ""),
+        userName: sanitizeSpreadsheetCell(item.userName || item.userId),
+        action: sanitizeSpreadsheetCell(item.action),
+        mode: sanitizeSpreadsheetCell(item.mode),
+        paperSize: sanitizeSpreadsheetCell(item.paperSize),
+        layoutType: sanitizeSpreadsheetCell(item.layoutType || "Standard"),
         copies: item.copies || 1,
         pageCount: item.pageCount || 1,
         createdAt: new Date(item.createdAt).toISOString(),

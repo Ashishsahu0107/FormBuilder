@@ -14,26 +14,37 @@ import {
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import toast from "react-hot-toast";
-import { Plus, SlidersHorizontal, X, Monitor, Smartphone, RotateCcw } from "lucide-react";
+import {
+  Plus,
+  SlidersHorizontal,
+  X,
+  Monitor,
+  Smartphone,
+  RotateCcw,
+} from "lucide-react";
 import { useFormBuilder } from "../../hooks/useFormBuilder";
-import { printService } from "../../services/print.service";
-import { getFieldDefinition } from "../../constants/field-registry";
+import { printService } from "@/features/form-builder/api/print.service";
+import { getFieldDefinition } from "@/features/form-builder/utils/field-registry";
 import { BuilderHeader } from "./BuilderHeader";
 import { FieldLibrary } from "./FieldLibrary";
 import { FormCanvas } from "./FormCanvas";
 import { PropertiesPanel } from "./PropertiesPanel";
-import { LogicBuilderModal } from "./LogicBuilderModal";
+import { LogicBuilderModal } from "@/features/form-builder/logic/LogicBuilderModal";
 import { MultiStepManagerModal } from "./MultiStepManagerModal";
-import { AutomationsModal } from "./AutomationsModal";
+import { AutomationsModal } from "@/features/automation/components/AutomationsModal";
 import { FormRenderer } from "../FormRenderer";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/shared/components/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import type { FieldType, FormSchema, FormStatus } from "../../types/schema";
+} from "@/shared/components/ui/dialog";
+import type {
+  FieldType,
+  FormSchema,
+  FormStatus,
+} from "@/features/form-builder/types/schema";
 
 interface FormBuilderProps {
   formId: string;
@@ -69,9 +80,13 @@ export function FormBuilder({
   const builder = useFormBuilder(initialSchema, formTitle, onSave);
   const [panelMode, setPanelMode] = useState<"element" | "settings">("element");
   const [activeDragLabel, setActiveDragLabel] = useState<string | null>(null);
-  const [mobileDrawer, setMobileDrawer] = useState<"library" | "properties" | null>(null);
+  const [mobileDrawer, setMobileDrawer] = useState<
+    "library" | "properties" | null
+  >(null);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop");
+  const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">(
+    "desktop",
+  );
   const [previewResetKey, setPreviewResetKey] = useState(0);
   const [logicOpen, setLogicOpen] = useState(false);
   const [pagesOpen, setPagesOpen] = useState(false);
@@ -108,7 +123,11 @@ export function FormBuilder({
 
       if (isInput) return;
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === "z" &&
+        !e.shiftKey
+      ) {
         e.preventDefault();
         builder.undo();
       } else if (
@@ -240,7 +259,29 @@ export function FormBuilder({
           setPanelMode("settings");
           setMobileDrawer("properties");
         }}
-        onWorkflowAction={onWorkflowAction}
+        onWorkflowAction={async (action) => {
+          const totalFields = builder.schema.sections.reduce(
+            (sum, s) => sum + (s.fields?.length || 0),
+            0,
+          );
+          if (
+            (action === "publish" || action === "submit") &&
+            totalFields === 0
+          ) {
+            toast.error(
+              "Cannot publish an empty form. Add at least one field first.",
+            );
+            return;
+          }
+          if (builder.isDirty) {
+            try {
+              await builder.saveNow();
+            } catch {
+              return;
+            }
+          }
+          onWorkflowAction?.(action);
+        }}
       />
 
       <DndContext

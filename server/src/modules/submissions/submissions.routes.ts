@@ -8,6 +8,7 @@ import { FormVersion } from "@/models/FormVersion.model";
 import { authenticate, AuthRequest } from "@/middleware/auth.middleware";
 import { Submission } from "@/models/Submission.model";
 import { sendSuccess, sendError, sendPaginated } from "@/utils/response";
+import { escapeRegex, sanitizeSpreadsheetCell } from "@/utils/sanitize";
 import { dispatchWebhooksInBackground } from "@/utils/automation-dispatcher";
 
 const router = Router({ mergeParams: true });
@@ -60,7 +61,7 @@ function buildFilterQuery(formId: string, queryParams: any) {
   }
 
   if (queryParams.search) {
-    const s = String(queryParams.search).trim();
+    const s = escapeRegex(String(queryParams.search).trim());
     if (s) {
       query.$or = [
         { referenceNumber: { $regex: s, $options: "i" } },
@@ -220,7 +221,12 @@ router.get("/export", authenticate, async (req: AuthRequest, res: Response) => {
     }
 
     if (format === "xlsx") {
-      const ws = XLSX.utils.json_to_sheet(flattenedData);
+      const safeRows = flattenedData.map((row) =>
+        Object.fromEntries(
+          Object.entries(row).map(([k, v]) => [k, sanitizeSpreadsheetCell(v)]),
+        ),
+      );
+      const ws = XLSX.utils.json_to_sheet(safeRows);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Responses");
       const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
@@ -258,9 +264,14 @@ router.get("/export", authenticate, async (req: AuthRequest, res: Response) => {
     }
 
     // Default: CSV
+    const safeCsvRows = flattenedData.map((row) =>
+      Object.fromEntries(
+        Object.entries(row).map(([k, v]) => [k, sanitizeSpreadsheetCell(v)]),
+      ),
+    );
     const json2csvParser = new Parser();
-    const csv = json2csvParser.parse(flattenedData);
-    res.header("Content-Type", "text/csv");
+    const csv = json2csvParser.parse(safeCsvRows);
+    res.header("Content-Type", "text/csv; charset=utf-8");
     res.attachment(`submissions-${form.slug}.csv`);
     return res.send(csv);
   } catch (error) {

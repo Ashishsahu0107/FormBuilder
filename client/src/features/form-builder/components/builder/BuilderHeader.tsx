@@ -22,9 +22,9 @@ import {
   ChevronDown,
   FileDown,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import type { FormStatus } from "../../types/schema";
+import { Button } from "@/shared/components/ui/button";
+import { Badge } from "@/shared/components/ui/badge";
+import type { FormStatus } from "@/features/form-builder/types/schema";
 import type { SaveStatus } from "../../hooks/useFormBuilder";
 
 interface BuilderHeaderProps {

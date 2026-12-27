@@ -4,7 +4,7 @@ import { config } from "@/config";
 const ALGO = "aes-256-gcm";
 const KEY = crypto
   .createHash("sha256")
-  .update(config.jwtSecret || "fallback-key")
+  .update(config.jwtSecret)
   .digest();
 
 export function encryptSecret(plainText?: string): string | undefined {

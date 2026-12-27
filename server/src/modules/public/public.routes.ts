@@ -52,6 +52,9 @@ async function verifyCaptchaToken(
   if (!token) return false;
   const secret = process.env.TURNSTILE_SECRET_KEY;
   if (!secret) {
+    if (config.nodeEnv === "production") {
+      return false;
+    }
     // Configurable test/dev fallback when Turnstile secret is not configured
     return token.length >= 6;
   }
@@ -267,6 +270,7 @@ router.get("/forms/:slug", async (req: Request, res: Response) => {
 // POST /api/public/forms/:slug/verify-password
 router.post(
   "/forms/:slug/verify-password",
+  publicSubmitLimiter,
   async (req: Request, res: Response) => {
     try {
       const slugOrId = req.params.slug;

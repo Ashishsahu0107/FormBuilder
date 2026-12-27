@@ -1,0 +1,27 @@
+{
+  "version": "0.2",
+  "language": "en",
+  "ignorePaths": ["node_modules", "dist"],
+  "words": [
+    "Aarav",
+    "automations",
+    "borderless",
+    "conds",
+    "customizer",
+    "flyonui",
+    "formbuilder",
+    "formflow",
+    "Lato",
+    "notif",
+    "pbot",
+    "pidx",
+    "Pilcrow",
+    "ptop",
+    "qrcode",
+    "Sharma",
+    "uiux",
+    "unstar",
+    "unsuspended",
+    "whsec"
+  ]
+}

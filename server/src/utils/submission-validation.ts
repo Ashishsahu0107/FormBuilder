@@ -177,13 +177,53 @@ export function validateSubmissionAgainstSchema(
         typeof val === "object" &&
         val !== null
       ) {
-        const fileObj = val as { name?: string; size?: number; type?: string };
+        const fileObj = val as {
+          name?: string;
+          size?: number;
+          type?: string;
+          dataUrl?: string;
+        };
         const maxSizeMB = Number(field.config?.maxSizeMB || 5);
         if (fileObj.size && fileObj.size > maxSizeMB * 1024 * 1024) {
           errors[field.id] = `File exceeds ${maxSizeMB} MB limit`;
         }
+        if (fileObj.name && (/[/\\]|\.\./.test(fileObj.name))) {
+          errors[field.id] = "Invalid filename";
+        }
+        const BLOCKED_EXTENSIONS = [
+          ".exe", ".bat", ".cmd", ".sh", ".ps1", ".js", ".mjs", ".cjs",
+          ".html", ".htm", ".svg", ".php", ".jsp", ".asp", ".aspx", ".dll",
+        ];
+        if (fileObj.name) {
+          const lowerName = fileObj.name.toLowerCase();
+          if (BLOCKED_EXTENSIONS.some((ext) => lowerName.endsWith(ext))) {
+            errors[field.id] = "File type is not permitted for security reasons";
+          }
+        }
+        if (fileObj.dataUrl && typeof fileObj.dataUrl === "string") {
+          const lowerData = fileObj.dataUrl.slice(0, 64).toLowerCase();
+          if (
+            lowerData.startsWith("data:image/svg+xml") ||
+            lowerData.startsWith("data:text/html") ||
+            lowerData.startsWith("data:application/javascript")
+          ) {
+            errors[field.id] = "Unsafe file content type";
+          }
+        }
+        if (field.type === "image" && fileObj.type) {
+          const allowedImg = [
+            "image/png",
+            "image/jpeg",
+            "image/jpg",
+            "image/webp",
+            "image/gif",
+          ];
+          if (!allowedImg.includes(fileObj.type.toLowerCase())) {
+            errors[field.id] = "Only PNG, JPEG, WEBP, or GIF images are allowed";
+          }
+        }
         const accepted = field.config?.acceptedTypes as string[] | undefined;
-        if (accepted && accepted.length > 0 && fileObj.name) {
+        if (accepted && accepted.length > 0 && fileObj.name && !errors[field.id]) {
           const lower = fileObj.name.toLowerCase();
           const ok = accepted.some((a) => {
             const acc = a.trim().toLowerCase();

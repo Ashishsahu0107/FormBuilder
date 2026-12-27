@@ -20,9 +20,7 @@ export function sanitizeCss(css?: string): string {
   return cleaned;
 }
 
-export function buildThemeCssVariables(
-  theme: FormThemeConfig,
-): CSSProperties {
+export function buildThemeCssVariables(theme: FormThemeConfig): CSSProperties {
   return {
     "--fb-primary": theme.colors.primary,
     "--fb-secondary": theme.colors.secondary,
@@ -83,7 +81,9 @@ export function buildBackgroundStyle(theme: FormThemeConfig): CSSProperties {
   return { backgroundColor: theme.colors.background };
 }
 
-export function getFormWidthClass(width: FormThemeConfig["layout"]["formWidth"]) {
+export function getFormWidthClass(
+  width: FormThemeConfig["layout"]["formWidth"],
+) {
   switch (width) {
     case "sm":
       return "max-w-lg";

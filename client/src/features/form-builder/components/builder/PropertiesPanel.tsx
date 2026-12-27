@@ -1,17 +1,22 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Plus, Trash2, Settings2, ShieldCheck, Sliders } from "lucide-react";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { detectCircularCalculations } from "../../utils/calculation";
+import { Input } from "@/shared/components/ui/input";
+import { Label } from "@/shared/components/ui/label";
+import { Button } from "@/shared/components/ui/button";
+import {
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  TabsContent,
+} from "@/shared/components/ui/tabs";
+import { detectCircularCalculations } from "@/features/form-builder/logic/calculation";
 import type {
   FormField,
   FormSection,
   FormSchema,
   FormSettings,
   ValidationRule,
-} from "../../types/schema";
+} from "@/features/form-builder/types/schema";
 
 interface PropertiesPanelProps {
   schema: FormSchema;
@@ -29,7 +34,12 @@ interface PropertiesPanelProps {
   onUpdateSettings: (updates: Partial<FormSettings>) => void;
 }
 
-const OPTION_FIELD_TYPES = new Set(["select", "multiselect", "radio", "checkbox"]);
+const OPTION_FIELD_TYPES = new Set([
+  "select",
+  "multiselect",
+  "radio",
+  "checkbox",
+]);
 
 export function PropertiesPanel({
   schema,
@@ -44,11 +54,14 @@ export function PropertiesPanel({
   onUpdateFormMeta,
   onUpdateSettings,
 }: PropertiesPanelProps) {
-  const [fieldTab, setFieldTab] = useState("general");
-
-  useEffect(() => {
-    setFieldTab("general");
-  }, [selectedField?.id]);
+  const [fieldTabState, setFieldTabState] = useState<{
+    fieldId?: string;
+    tab: string;
+  }>({ tab: "general" });
+  const fieldTab =
+    fieldTabState.fieldId === selectedField?.id ? fieldTabState.tab : "general";
+  const setFieldTab = (tab: string) =>
+    setFieldTabState({ fieldId: selectedField?.id, tab });
 
   const getRuleValue = (type: ValidationRule["type"]) => {
     return selectedField?.validation?.find((r) => r.type === type)?.value;
@@ -564,9 +577,17 @@ export function PropertiesPanel({
                 </div>
               )}
 
-              {!["text", "textarea", "password", "url", "number", "slider", "rating", "file", "image"].includes(
-                selectedField.type,
-              ) && (
+              {![
+                "text",
+                "textarea",
+                "password",
+                "url",
+                "number",
+                "slider",
+                "rating",
+                "file",
+                "image",
+              ].includes(selectedField.type) && (
                 <p className="text-xs text-gray-400 py-2">
                   Use the Required toggle in General to enforce this field.
                 </p>
@@ -687,7 +708,9 @@ export function PropertiesPanel({
                 <div className="space-y-1.5">
                   <Label className="text-xs">Options Layout</Label>
                   <select
-                    value={(selectedField.config?.layout as string) || "vertical"}
+                    value={
+                      (selectedField.config?.layout as string) || "vertical"
+                    }
                     onChange={(e) =>
                       onUpdateField(selectedField.id, {
                         config: {
@@ -728,7 +751,9 @@ export function PropertiesPanel({
               {selectedField.type === "calculation" && (
                 <div className="space-y-3 pt-2 border-t border-gray-100">
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Formula (use field names or IDs)</Label>
+                    <Label className="text-xs">
+                      Formula (use field names or IDs)
+                    </Label>
                     <Input
                       value={(selectedField.config?.formula as string) || ""}
                       onChange={(e) => {

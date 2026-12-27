@@ -17,6 +17,7 @@ import { Notification } from "@/models/Notification.model";
 import { PlatformSettings } from "@/models/PlatformSettings.model";
 import { encryptSecret, maskSecret } from "@/utils/crypto";
 import { sendSuccess, sendError, sendPaginated } from "@/utils/response";
+import { escapeRegex } from "@/utils/sanitize";
 
 const router = Router();
 
@@ -180,9 +181,10 @@ router.get(
       }
       if (status === "inactive") query.isActive = false;
       if (search) {
+        const safeSearch = escapeRegex(search);
         query.$or = [
-          { name: { $regex: search, $options: "i" } },
-          { email: { $regex: search, $options: "i" } },
+          { name: { $regex: safeSearch, $options: "i" } },
+          { email: { $regex: safeSearch, $options: "i" } },
         ];
       }
 

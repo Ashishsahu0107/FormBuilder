@@ -26,18 +26,29 @@ export const authenticate = async (
       id: string;
       email: string;
       role: string;
+      tokenVersion?: number;
     };
     const dbUser = await User.findById(decoded.id)
-      .select("isSuspended isActive deletedAt role")
+      .select("isSuspended isActive deletedAt role tokenVersion")
       .lean();
-    if (dbUser && (dbUser.isSuspended || dbUser.deletedAt || !dbUser.isActive)) {
+    if (!dbUser || dbUser.isSuspended || dbUser.deletedAt || !dbUser.isActive) {
       res.status(403).json({
         success: false,
         message: "Account is suspended or deactivated",
       });
       return;
     }
-    req.user = dbUser ? { ...decoded, role: dbUser.role } : decoded;
+    if (
+      decoded.tokenVersion !== undefined &&
+      decoded.tokenVersion !== (dbUser.tokenVersion ?? 0)
+    ) {
+      res.status(401).json({
+        success: false,
+        message: "Session expired or revoked",
+      });
+      return;
+    }
+    req.user = { ...decoded, role: dbUser.role };
     next();
   } catch {
     res
@@ -51,7 +62,7 @@ export const authorize = (...roles: string[]) => {
     if (!req.user || !roles.includes(req.user.role)) {
       res.status(403).json({
         success: false,
-        message: `Forbidden: role=${req.user?.role} expected=${roles.join(",")}`,
+        message: "Forbidden: insufficient permissions",
       });
       return;
     }

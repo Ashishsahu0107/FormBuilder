@@ -1,6 +1,5 @@
 import { useState, useRef, useEffect, ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LayoutDashboard,
   FileText,
@@ -17,15 +16,15 @@ import {
   X,
   LogOut,
   ChevronDown,
-  CheckCheck,
   ShieldCheck,
   QrCode,
 } from "lucide-react";
-import { useAuth } from "@/lib/auth/AuthContext";
-import { dashboardService } from "../services/dashboard.service";
+import { useAuth } from "@/features/auth/hooks/useAuth";
+import { useNotifications } from "@/features/notifications/hooks/useNotifications";
+import { NotificationDrawer } from "@/features/notifications/components/NotificationDrawer";
 import { CreateFormDialog } from "./CreateFormDialog";
-import { Badge } from "@/components/ui/badge";
-import { BrandLogo } from "@/components/common/BrandLogo";
+import { Badge } from "@/shared/components/ui/badge";
+import { BrandLogo } from "@/shared/components/common/BrandLogo";
 
 interface DashboardLayoutProps {
   children: ReactNode;
@@ -35,7 +34,6 @@ interface DashboardLayoutProps {
 export function DashboardLayout({ children, title }: DashboardLayoutProps) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -43,14 +41,10 @@ export function DashboardLayout({ children, title }: DashboardLayoutProps) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
-  const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
-        setNotifOpen(false);
-      }
       if (
         profileRef.current &&
         !profileRef.current.contains(e.target as Node)
@@ -62,28 +56,7 @@ export function DashboardLayout({ children, title }: DashboardLayoutProps) {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const { data: notifRes } = useQuery({
-    queryKey: ["dashboard-notifications", user?.id],
-    queryFn: () => dashboardService.getNotifications(),
-    enabled: !!user?.id,
-    staleTime: 30000,
-    refetchInterval: 60000,
-  });
-
-  const notifications = notifRes?.data.data.notifications || [];
-  const unreadCount = notifRes?.data.data.unreadCount || 0;
-
-  const handleMarkAllRead = async () => {
-    await dashboardService.markAllNotificationsRead();
-    queryClient.invalidateQueries({ queryKey: ["dashboard-notifications"] });
-  };
-
-  const handleNotificationClick = async (id: string, link?: string) => {
-    await dashboardService.markNotificationRead(id);
-    queryClient.invalidateQueries({ queryKey: ["dashboard-notifications"] });
-    setNotifOpen(false);
-    if (link) navigate(link);
-  };
+  const { unreadCount } = useNotifications(user?.id);
 
   const handleGlobalSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,12 +65,16 @@ export function DashboardLayout({ children, title }: DashboardLayoutProps) {
   };
 
   const navItems = [
-    { label: "Overview", to: "/", icon: LayoutDashboard, end: true },
+    { label: "Overview", to: "/dashboard", icon: LayoutDashboard, end: true },
     { label: "My Forms", to: "/forms", icon: FileText },
     { label: "Responses", to: "/responses", icon: Inbox },
     { label: "Analytics", to: "/analytics", icon: BarChart3 },
     { label: "Templates", to: "/templates", icon: Layers },
-    { label: "Form Access & Automation", to: "/access-automation", icon: QrCode },
+    {
+      label: "Form Access & Automation",
+      to: "/access-automation",
+      icon: QrCode,
+    },
     { label: "Team", to: "/team", icon: Users },
     { label: "Settings", to: "/settings", icon: Settings },
     { label: "Help & Support", to: "/help", icon: HelpCircle },
@@ -107,10 +84,7 @@ export function DashboardLayout({ children, title }: DashboardLayoutProps) {
     <div className="flex flex-col h-full bg-slate-900 text-slate-200">
       {/* Brand */}
       <div className="h-16 px-5 flex items-center justify-between border-b border-slate-800 shrink-0">
-        <div
-          onClick={() => navigate("/")}
-          className="cursor-pointer"
-        >
+        <div onClick={() => navigate("/")} className="cursor-pointer">
           <BrandLogo variant="dark" size="sm" subtitle="Enterprise Suite" />
         </div>
         <button
@@ -250,73 +224,25 @@ export function DashboardLayout({ children, title }: DashboardLayoutProps) {
             </form>
 
             {/* Notifications */}
-            <div className="relative" ref={notifRef}>
-              <button
-                type="button"
-                onClick={() => setNotifOpen((p) => !p)}
-                className="relative p-2 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-700"
-                aria-label="Notifications"
-              >
-                <Bell className="w-5 h-5" />
-                {unreadCount > 0 && (
-                  <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center">
-                    {unreadCount > 9 ? "9+" : unreadCount}
-                  </span>
-                )}
-              </button>
-
-              {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl border border-gray-200 shadow-xl z-50 overflow-hidden">
-                  <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
-                    <span className="text-sm font-semibold text-gray-900">
-                      Notifications
-                    </span>
-                    {unreadCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={handleMarkAllRead}
-                        className="text-xs text-blue-600 hover:underline flex items-center gap-1"
-                      >
-                        <CheckCheck className="w-3.5 h-3.5" /> Mark all read
-                      </button>
-                    )}
-                  </div>
-                  <div className="max-h-80 overflow-y-auto divide-y divide-gray-100">
-                    {notifications.length > 0 ? (
-                      notifications.map((n) => (
-                        <button
-                          key={n.id}
-                          type="button"
-                          onClick={() => handleNotificationClick(n.id, n.link)}
-                          className={`w-full text-left px-4 py-3 hover:bg-gray-50 transition-colors ${
-                            !n.read ? "bg-blue-50/40" : ""
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="text-xs font-semibold text-gray-900">
-                              {n.title}
-                            </p>
-                            {!n.read && (
-                              <span className="w-2 h-2 rounded-full bg-blue-600 mt-1 shrink-0" />
-                            )}
-                          </div>
-                          <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">
-                            {n.message}
-                          </p>
-                          <p className="text-[10px] text-gray-400 mt-1">
-                            {new Date(n.createdAt).toLocaleString()}
-                          </p>
-                        </button>
-                      ))
-                    ) : (
-                      <div className="py-8 text-center text-xs text-gray-400">
-                        No notifications yet
-                      </div>
-                    )}
-                  </div>
-                </div>
+            <button
+              type="button"
+              onClick={() => setNotifOpen(true)}
+              className="relative p-2 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-700 transition-colors"
+              aria-label="Notifications"
+            >
+              <Bell className="w-5 h-5" />
+              {unreadCount > 0 && (
+                <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center">
+                  {unreadCount > 9 ? "9+" : unreadCount}
+                </span>
               )}
-            </div>
+            </button>
+
+            <NotificationDrawer
+              open={notifOpen}
+              onClose={() => setNotifOpen(false)}
+              userId={user?.id}
+            />
 
             {/* Profile Dropdown */}
             <div className="relative" ref={profileRef}>

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import toast from "react-hot-toast";
 import {
@@ -14,12 +14,17 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { workflowService } from "../services/workflow.service";
+} from "@/shared/components/ui/dialog";
+import { Button } from "@/shared/components/ui/button";
+import { Input } from "@/shared/components/ui/input";
+import { Label } from "@/shared/components/ui/label";
+import {
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  TabsContent,
+} from "@/shared/components/ui/tabs";
+import { workflowService } from "@/features/forms/api/workflow.service";
 
 interface ShareDialogProps {
   formId?: string;
@@ -43,6 +48,11 @@ export function ShareDialog({
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState(formStatus);
+  const [prevFormStatus, setPrevFormStatus] = useState(formStatus);
+  if (formStatus !== prevFormStatus) {
+    setPrevFormStatus(formStatus);
+    setStatus(formStatus);
+  }
 
   const [maxResponses, setMaxResponses] = useState<string>(
     initialSettings?.maxResponses ? String(initialSettings.maxResponses) : "",
@@ -78,10 +88,6 @@ export function ShareDialog({
   const [dailySummary, setDailySummary] = useState<boolean>(
     !!initialSettings?.publishingSettings?.dailySummary,
   );
-
-  useEffect(() => {
-    setStatus(formStatus);
-  }, [formStatus]);
 
   const publicUrl = `${window.location.origin}/forms/${formSlug}`;
   const embedCode = `<iframe src="${publicUrl}?embed=true" width="100%" height="800px" frameborder="0" style="border: none; border-radius: 8px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);"></iframe>`;
@@ -144,7 +150,7 @@ export function ShareDialog({
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="flex items-center justify-between pr-6">
+          <DialogTitle className="flex items-center justify-between pr-8">
             <span>Publish & Share Form</span>
             {formId && (
               <div className="flex items-center gap-2">
@@ -213,7 +219,11 @@ export function ShareDialog({
                 Public Form URL
               </label>
               <div className="flex gap-2">
-                <Input value={publicUrl} readOnly className="bg-gray-50 text-xs" />
+                <Input
+                  value={publicUrl}
+                  readOnly
+                  className="bg-gray-50 text-xs"
+                />
                 <Button
                   variant="outline"
                   size="icon"
@@ -331,7 +341,9 @@ export function ShareDialog({
 
               <div className="space-y-2 pt-2 border-t border-gray-100">
                 <div className="space-y-1">
-                  <Label className="text-xs">Notification Email (optional)</Label>
+                  <Label className="text-xs">
+                    Notification Email (optional)
+                  </Label>
                   <Input
                     type="email"
                     value={notificationEmail}

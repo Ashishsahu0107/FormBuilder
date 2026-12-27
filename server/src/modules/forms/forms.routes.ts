@@ -9,6 +9,7 @@ import { Notification } from "@/models/Notification.model";
 import { validate } from "@/middleware/validate.middleware";
 import { authenticate, AuthRequest } from "@/middleware/auth.middleware";
 import { sendSuccess, sendError, sendPaginated } from "@/utils/response";
+import { escapeRegex } from "@/utils/sanitize";
 import slugify from "slugify";
 import { v4 as uuidv4 } from "uuid";
 
@@ -146,9 +147,10 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
     }
     if (category) query.category = category;
     if (search) {
+      const safeSearch = escapeRegex(search);
       query.$or = [
-        { title: { $regex: search, $options: "i" } },
-        { slug: { $regex: search, $options: "i" } },
+        { title: { $regex: safeSearch, $options: "i" } },
+        { slug: { $regex: safeSearch, $options: "i" } },
       ];
     }
 

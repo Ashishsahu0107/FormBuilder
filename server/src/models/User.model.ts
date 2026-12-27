@@ -25,6 +25,7 @@ export interface IUser {
   deletedAt?: Date;
   resetToken?: string;
   resetTokenExpiry?: Date;
+  tokenVersion: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -57,6 +58,7 @@ const userSchema = new Schema<IUser>(
     deletedAt: { type: Date },
     resetToken: { type: String },
     resetTokenExpiry: { type: Date },
+    tokenVersion: { type: Number, default: 0 },
   },
   {
     timestamps: true,
@@ -67,6 +69,9 @@ const userSchema = new Schema<IUser>(
         ret.id = ret._id;
         delete ret._id;
         delete ret.password;
+        delete ret.resetToken;
+        delete ret.resetTokenExpiry;
+        delete ret.__v;
       },
     },
   },

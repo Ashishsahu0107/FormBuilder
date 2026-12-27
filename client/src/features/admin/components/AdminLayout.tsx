@@ -18,8 +18,8 @@ import {
   X,
   LogOut,
 } from "lucide-react";
-import { useAuth } from "@/lib/auth/AuthContext";
-import { Badge } from "@/components/ui/badge";
+import { useAuth } from "@/features/auth/hooks/useAuth";
+import { Badge } from "@/shared/components/ui/badge";
 
 interface AdminLayoutProps {
   children: ReactNode;
@@ -102,8 +102,13 @@ export function AdminLayout({ children, title }: AdminLayoutProps) {
 
       <div className="p-4 border-t border-slate-800 flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-xs font-medium text-white truncate">{user?.name}</p>
-          <Badge variant="outline" className="text-[10px] text-indigo-300 border-indigo-700 mt-0.5">
+          <p className="text-xs font-medium text-white truncate">
+            {user?.name}
+          </p>
+          <Badge
+            variant="outline"
+            className="text-[10px] text-indigo-300 border-indigo-700 mt-0.5"
+          >
             {user?.role}
           </Badge>
         </div>

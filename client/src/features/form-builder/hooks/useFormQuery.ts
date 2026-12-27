@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { formsService } from "../services/forms.service";
+import { formsService } from "@/features/forms/api/forms.service";
 import type { Form } from "../types/schema";
 
 export const formQueryKey = (id?: string) => ["form-detail", id] as const;
