@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { BookOpen, Keyboard, ShieldCheck, LifeBuoy, Send } from "lucide-react";
 import { DashboardLayout } from "@/features/dashboard/components/DashboardLayout";
-import api from "@/shared/api/client";
+import { supportService } from "../api/support.service";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { Badge } from "@/shared/components/ui/badge";
@@ -17,7 +17,7 @@ export function HelpSupportPage() {
 
   const { data: ticketsRes } = useQuery({
     queryKey: ["my-support-tickets"],
-    queryFn: () => api.get("/support/tickets"),
+    queryFn: () => supportService.getTickets(),
   });
 
   const tickets = ticketsRes?.data.data || [];
@@ -27,10 +27,10 @@ export function HelpSupportPage() {
     if (!subject.trim() || !message.trim()) return;
     setSubmitting(true);
     try {
-      await api.post("/support/tickets", {
+      await supportService.createTicket({
         subject: subject.trim(),
         message: message.trim(),
-        priority,
+        priority: priority as "low" | "medium" | "high" | "urgent",
       });
       setSubject("");
       setMessage("");

@@ -10,11 +10,14 @@ import {
   Copy,
   Eye,
   Plus,
+  Pencil,
+  Trash2,
 } from "lucide-react";
 import { DashboardLayout } from "@/features/dashboard/components/DashboardLayout";
 import { templatesService } from "@/features/templates/api/templates.service";
-import { FormRenderer } from "@/features/form-builder/components/FormRenderer";
+import { TemplateModals } from "../components/TemplateModals";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { useUiConfig } from "@/shared/hooks/useUiConfig";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { Badge } from "@/shared/components/ui/badge";
@@ -73,6 +76,8 @@ const CATEGORY_STYLES: Record<
 
 export function TemplatesPage() {
   const { user } = useAuth();
+  const { hasPermission } = useUiConfig();
+  const canManageAllTemplates = hasPermission("templates:manage");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -81,6 +86,11 @@ export function TemplatesPage() {
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [previewTemplate, setPreviewTemplate] = useState<any>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [editTemplate, setEditTemplate] = useState<any>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editCategory, setEditCategory] = useState("Business");
+  const [editDesc, setEditDesc] = useState("");
+  const [editIsPublic, setEditIsPublic] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newCategory, setNewCategory] = useState("Business");
   const [newDesc, setNewDesc] = useState("");
@@ -116,6 +126,43 @@ export function TemplatesPage() {
     await templatesService.duplicate(templateId);
     toast.success("Template duplicated");
     refetch();
+  };
+
+  const openEditModal = (template: any) => {
+    setEditTemplate(template);
+    setEditTitle(template.title || "");
+    setEditCategory(template.category || "Business");
+    setEditDesc(template.description || "");
+    setEditIsPublic(Boolean(template.isPublic));
+  };
+
+  const handleUpdateTemplate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTemplate || !editTitle.trim()) return;
+    try {
+      await templatesService.update(editTemplate.id, {
+        title: editTitle.trim(),
+        category: editCategory,
+        description: editDesc.trim(),
+        isPublic: editIsPublic,
+      });
+      setEditTemplate(null);
+      toast.success("Template updated");
+      queryClient.invalidateQueries({ queryKey: ["templates-page"] });
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || "Failed to update template");
+    }
+  };
+
+  const handleDeleteTemplate = async (template: any) => {
+    if (!window.confirm(`Delete template "${template.title}"?`)) return;
+    try {
+      await templatesService.delete(template.id);
+      toast.success("Template deleted");
+      queryClient.invalidateQueries({ queryKey: ["templates-page"] });
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || "Failed to delete template");
+    }
   };
 
   const handleCreateCustomTemplate = async (e: React.FormEvent) => {
@@ -313,6 +360,27 @@ export function TemplatesPage() {
                           >
                             <Eye className="w-4 h-4" />
                           </button>
+                          {(t.createdBy === user?.id ||
+                            canManageAllTemplates) && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(t)}
+                                className="p-1.5 rounded-lg text-gray-400 hover:bg-blue-50 hover:text-blue-600 transition-colors"
+                                title="Edit Template"
+                              >
+                                <Pencil className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteTemplate(t)}
+                                className="p-1.5 rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-600 transition-colors"
+                                title="Delete Template"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
 
@@ -374,62 +442,31 @@ export function TemplatesPage() {
         )}
       </div>
 
-      {/* Preview Template Modal */}
-      <Dialog
-        open={!!previewTemplate}
-        onOpenChange={(o) => !o && setPreviewTemplate(null)}
-      >
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto bg-white">
-          <DialogHeader>
-            <DialogTitle>{previewTemplate?.title}</DialogTitle>
-          </DialogHeader>
-          {previewTemplate?.schema?.sections ? (
-            <FormRenderer schema={previewTemplate.schema} mode="preview" />
-          ) : (
-            <p className="text-sm text-gray-500 py-6">
-              This template uses custom layout data.
-            </p>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      {/* Create Custom Template Modal */}
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="max-w-md bg-white">
-          <DialogHeader>
-            <DialogTitle>Create Custom Template</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleCreateCustomTemplate} className="space-y-4">
-            <Input
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              placeholder="Template title"
-              required
-            />
-            <select
-              value={newCategory}
-              onChange={(e) => setNewCategory(e.target.value)}
-              className="w-full h-9 rounded-md border border-gray-200 px-3 text-sm bg-white"
-            >
-              {CATEGORIES.filter((c) => c !== "ALL").map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-            <textarea
-              value={newDesc}
-              onChange={(e) => setNewDesc(e.target.value)}
-              rows={3}
-              placeholder="Description..."
-              className="w-full rounded-md border border-gray-200 px-3 py-2 text-sm"
-            />
-            <Button type="submit" className="w-full">
-              Create Template
-            </Button>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <TemplateModals
+        categories={CATEGORIES}
+        previewTemplate={previewTemplate}
+        onClosePreview={() => setPreviewTemplate(null)}
+        createOpen={createOpen}
+        onCreateOpenChange={setCreateOpen}
+        newTitle={newTitle}
+        onNewTitleChange={setNewTitle}
+        newCategory={newCategory}
+        onNewCategoryChange={setNewCategory}
+        newDesc={newDesc}
+        onNewDescChange={setNewDesc}
+        onCreateSubmit={handleCreateCustomTemplate}
+        editTemplate={editTemplate}
+        onCloseEdit={() => setEditTemplate(null)}
+        editTitle={editTitle}
+        onEditTitleChange={setEditTitle}
+        editCategory={editCategory}
+        onEditCategoryChange={setEditCategory}
+        editDesc={editDesc}
+        onEditDescChange={setEditDesc}
+        editIsPublic={editIsPublic}
+        onEditIsPublicChange={setEditIsPublic}
+        onEditSubmit={handleUpdateTemplate}
+      />
     </DashboardLayout>
   );
 }

@@ -5,6 +5,27 @@ import type {
   PrintTemplateItem,
 } from "../types/print";
 
+export interface PdfExportPayload {
+  mode: "blank" | "filled";
+  submissionId?: string;
+  answers?: Record<string, unknown>;
+  printSettings?: Partial<PrintSettings>;
+  includeRespondentInfo?: boolean;
+}
+
+const inFlightPdfRequests = new Map<string, Promise<Blob>>();
+
+export function triggerBlobDownload(blob: Blob, filename: string) {
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
+}
+
 export const printService = {
   getSettings: (formId: string) =>
     apiClient.get<{ success: boolean; data: PrintSettings }>(
@@ -29,29 +50,52 @@ export const printService = {
   getSubmissionPrintData: (formId: string, submissionId: string) =>
     apiClient.get(`/forms/${formId}/submissions/${submissionId}/print`),
 
+  generatePdfBlob: async (
+    formId: string,
+    payload: PdfExportPayload,
+  ): Promise<Blob> => {
+    const key = `${formId}:${JSON.stringify(payload)}`;
+    const existing = inFlightPdfRequests.get(key);
+    if (existing) return existing;
+
+    const req = apiClient
+      .post(`/forms/${formId}/pdf/export`, payload, {
+        responseType: "blob",
+      })
+      .then((res) => new Blob([res.data], { type: "application/pdf" }))
+      .finally(() => {
+        inFlightPdfRequests.delete(key);
+      });
+
+    inFlightPdfRequests.set(key, req);
+    return req;
+  },
+
   exportPdf: async (
     formId: string,
+    payload: PdfExportPayload,
+    filename = "form.pdf",
+  ) => {
+    const blob = await printService.generatePdfBlob(formId, payload);
+    triggerBlobDownload(blob, filename);
+  },
+
+  exportBulkPdf: async (
+    formId: string,
     payload: {
-      mode: "blank" | "filled";
-      submissionId?: string;
-      answers?: Record<string, unknown>;
+      submissionIds?: string[];
       printSettings?: Partial<PrintSettings>;
       includeRespondentInfo?: boolean;
     },
-    filename = "form.pdf",
+    filename = "submissions-bulk.pdf",
   ) => {
-    const res = await apiClient.post(`/forms/${formId}/pdf/export`, payload, {
-      responseType: "blob",
-    });
+    const res = await apiClient.post(
+      `/forms/${formId}/pdf/export-bulk`,
+      payload,
+      { responseType: "blob" },
+    );
     const blob = new Blob([res.data], { type: "application/pdf" });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.URL.revokeObjectURL(url);
+    triggerBlobDownload(blob, filename);
   },
 
   getTemplates: (formId: string) =>

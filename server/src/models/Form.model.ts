@@ -49,6 +49,12 @@ export interface IForm {
     token: string;
     scanCount: number;
     lastScannedAt?: Date;
+    fgColor?: string;
+    bgColor?: string;
+    size?: number;
+    logoUrl?: string;
+    posterTitle?: string;
+    posterSubtitle?: string;
   };
   expirySettings?: {
     mode: "never" | "date" | "duration";
@@ -142,11 +148,20 @@ const formSchema = new Schema<IForm>(
         token: { type: String, default: () => uuidv4().replace(/-/g, "").slice(0, 16) },
         scanCount: { type: Number, default: 0 },
         lastScannedAt: { type: Date },
+        fgColor: { type: String, default: "#111827" },
+        bgColor: { type: String, default: "#ffffff" },
+        size: { type: Number, default: 320 },
+        logoUrl: { type: String },
+        posterTitle: { type: String },
+        posterSubtitle: { type: String },
       },
       default: () => ({
         enabled: true,
         token: uuidv4().replace(/-/g, "").slice(0, 16),
         scanCount: 0,
+        fgColor: "#111827",
+        bgColor: "#ffffff",
+        size: 320,
       }),
     },
     expirySettings: {

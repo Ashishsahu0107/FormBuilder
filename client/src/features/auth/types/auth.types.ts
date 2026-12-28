@@ -3,6 +3,8 @@ export interface AuthUser {
   email: string;
   name: string;
   role: string;
+  sessionExpiresAt?: string;
+  serverTime?: string;
 }
 
 export interface LoginRequest {
@@ -18,6 +20,9 @@ export interface RegisterRequest {
 
 export interface AuthResponse {
   token: string;
+  refreshToken?: string;
+  sessionExpiresAt?: string;
+  serverTime?: string;
   user: AuthUser;
 }
 

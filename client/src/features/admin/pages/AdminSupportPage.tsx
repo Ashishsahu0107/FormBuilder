@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { Send, Megaphone } from "lucide-react";
 import { AdminLayout } from "@/features/admin/components/AdminLayout";
+import { SkeletonCardGrid } from "@/shared/components/ui/skeleton";
 import { adminService } from "@/features/admin/api/admin.service";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
@@ -76,9 +77,7 @@ export function AdminSupportPage() {
             Support Tickets ({tickets.length})
           </h3>
           {isLoading ? (
-            <div className="p-8 text-center text-sm text-gray-400">
-              Loading tickets...
-            </div>
+            <SkeletonCardGrid count={3} columnsClass="grid-cols-1" />
           ) : (
             tickets.map((t: any) => (
               <div

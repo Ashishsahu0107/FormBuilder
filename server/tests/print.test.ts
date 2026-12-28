@@ -285,4 +285,59 @@ describe("Printable Form Designer & PDF Export API Suite", () => {
     expect(histRes.status).toBe(200);
     expect(histRes.body.data.length).toBeGreaterThanOrEqual(2);
   });
+
+  it("exports bulk submissions PDF, supports A3/A4/A5/Letter/Legal sizes & orientations, and blocks unauthorized downloads", async () => {
+    const parsePdf = (res: any, cb: any) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (c: Buffer) => chunks.push(c));
+      res.on("end", () => cb(null, Buffer.concat(chunks)));
+    };
+
+    // Unauthorized bulk export blocked
+    const unauthBulk = await request(app)
+      .post(`/api/forms/${formId}/pdf/export-bulk`)
+      .set("Authorization", `Bearer ${otherToken}`)
+      .send({ submissionIds: [submissionId] });
+    expect(unauthBulk.status).toBe(403);
+
+    // Bulk PDF export via print endpoint
+    const bulkRes = await request(app)
+      .post(`/api/forms/${formId}/pdf/export-bulk`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ submissionIds: [submissionId], includeRespondentInfo: true })
+      .buffer(true)
+      .parse(parsePdf);
+    expect(bulkRes.status).toBe(200);
+    expect(bulkRes.headers["content-type"]).toContain("application/pdf");
+    expect(bulkRes.body.subarray(0, 5).toString()).toBe("%PDF-");
+
+    // Submissions export?format=pdf uses the printable renderer
+    const subExportPdf = await request(app)
+      .get(`/api/forms/${formId}/submissions/export`)
+      .query({ format: "pdf", ids: submissionId })
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .buffer(true)
+      .parse(parsePdf);
+    expect(subExportPdf.status).toBe(200);
+    expect(subExportPdf.headers["content-type"]).toContain("application/pdf");
+    expect(subExportPdf.body.subarray(0, 5).toString()).toBe("%PDF-");
+
+    // Paper sizes & orientations smoke test
+    for (const paperSize of ["A3", "A4", "A5", "Letter", "Legal"] as const) {
+      const res = await request(app)
+        .post(`/api/forms/${formId}/pdf/export`)
+        .set("Authorization", `Bearer ${ownerToken}`)
+        .send({
+          mode: "blank",
+          printSettings: {
+            paperSize,
+            orientation: paperSize === "A5" ? "landscape" : "portrait",
+          },
+        })
+        .buffer(true)
+        .parse(parsePdf);
+      expect(res.status).toBe(200);
+      expect(res.body.subarray(0, 5).toString()).toBe("%PDF-");
+    }
+  });
 });

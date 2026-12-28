@@ -3,7 +3,6 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import {
-  Plus,
   Search,
   Copy,
   Archive,
@@ -21,8 +20,11 @@ import { CreateFormDialog } from "@/features/dashboard/components/CreateFormDial
 import { formsService } from "@/features/forms/api/forms.service";
 import { workflowService } from "@/features/forms/api/workflow.service";
 import { ShareDialog } from "@/features/form-builder/components/ShareDialog";
+import { FormRowActionMenu } from "@/features/forms/components/FormRowActionMenu";
 import { DeleteFormModal } from "@/features/form-builder/components/DeleteFormModal";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { useUiConfig } from "@/shared/hooks/useUiConfig";
+import { DynamicActionRenderer } from "@/shared/components/dynamic";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { Badge } from "@/shared/components/ui/badge";
@@ -106,7 +108,8 @@ export function FormsManagementPage() {
     }
   }, [searchParams]);
 
-  const isAdmin = user?.role === "ADMIN" || user?.role === "SUPER_ADMIN";
+  const { can, tables, getFormStatusMeta } = useUiConfig();
+  const canApprove = can("canApproveForm");
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: [
@@ -191,32 +194,28 @@ export function FormsManagementPage() {
             }}
           >
             <TabsList className="bg-gray-100 p-1 rounded-xl">
-              <TabsTrigger value="ALL" variant="primary">
-                All Forms
-              </TabsTrigger>
-              <TabsTrigger value="DRAFT" variant="primary">
-                Drafts
-              </TabsTrigger>
-              <TabsTrigger value="PUBLISHED" variant="primary">
-                Published
-              </TabsTrigger>
-              {isAdmin && (
-                <TabsTrigger value="UNDER_REVIEW" variant="primary">
-                  Pending Review
-                </TabsTrigger>
-              )}
-              <TabsTrigger value="ARCHIVED" variant="primary">
-                Archived
-              </TabsTrigger>
+              {(tables?.forms?.filterTabs || []).map((tab) => {
+                if (tab.value === "UNDER_REVIEW" && !canApprove) return null;
+                return (
+                  <TabsTrigger
+                    key={tab.value}
+                    value={tab.value}
+                    variant="primary"
+                  >
+                    {tab.label}
+                  </TabsTrigger>
+                );
+              })}
             </TabsList>
           </Tabs>
 
-          <Button
-            onClick={() => setCreateOpen(true)}
-            className="gap-2 bg-blue-600 hover:bg-blue-700 text-white self-start sm:self-auto"
-          >
-            <Plus className="w-4 h-4" /> Create Form
-          </Button>
+          <DynamicActionRenderer
+            actions={tables?.forms?.toolbarActions || []}
+            size="default"
+            onAction={(actionId) => {
+              if (actionId === "create_form") setCreateOpen(true);
+            }}
+          />
         </div>
 
         {/* Unified Parent Card: Search, Sort & Fixed-Height Table */}
@@ -307,9 +306,17 @@ export function FormsManagementPage() {
                           </div>
                         </td>
                         <td className="px-5 py-4">
-                          <Badge variant="outline" className="text-xs">
-                            {form.status.replace(/_/g, " ")}
-                          </Badge>
+                          {(() => {
+                            const meta = getFormStatusMeta(form.status);
+                            return (
+                              <Badge
+                                variant="outline"
+                                className={`text-xs ${meta.badgeClass}`}
+                              >
+                                {meta.label}
+                              </Badge>
+                            );
+                          })()}
                         </td>
                         <td className="px-5 py-4 text-sm text-gray-600">
                           {form.submissionCount ?? 0}
@@ -346,141 +353,17 @@ export function FormsManagementPage() {
               </div>
 
               {openMenu && (
-                <div
-                  ref={menuRef}
-                  role="menu"
-                  style={{
-                    top: openMenu.top,
-                    right: openMenu.right,
-                    transform: openMenu.openUp
-                      ? "translateY(-100%)"
-                      : undefined,
-                  }}
-                  className="fixed z-50 w-48 bg-white rounded-xl border border-gray-200 shadow-lg py-1.5 text-sm"
-                >
-                  {isAdmin && openMenu.form.status === "UNDER_REVIEW" && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        const id = openMenu.form.id;
-                        setOpenMenu(null);
-                        handleApprove(id);
-                      }}
-                      className="w-full px-3.5 py-2 text-left text-xs font-medium text-emerald-700 hover:bg-emerald-50 flex items-center gap-2.5"
-                    >
-                      <CheckCircle className="w-4 h-4 text-emerald-600" />
-                      Approve
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      const id = openMenu.form.id;
-                      setOpenMenu(null);
-                      navigate(`/forms/${id}/builder`);
-                    }}
-                    className="w-full px-3.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
-                  >
-                    <Edit3 className="w-4 h-4 text-gray-500" />
-                    Edit in Builder
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      const id = openMenu.form.id;
-                      setOpenMenu(null);
-                      navigate(`/forms/${id}/design`);
-                    }}
-                    className="w-full px-3.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
-                  >
-                    <Palette className="w-4 h-4 text-purple-600" />
-                    Design Theme
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      const targetForm = openMenu.form;
-                      setOpenMenu(null);
-                      setShareForm(targetForm);
-                    }}
-                    className="w-full px-3.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
-                  >
-                    <Share2 className="w-4 h-4 text-emerald-600" />
-                    Publish &amp; Share
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      const id = openMenu.form.id;
-                      setOpenMenu(null);
-                      navigate(`/forms/${id}/submissions`);
-                    }}
-                    className="w-full px-3.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
-                  >
-                    <Inbox className="w-4 h-4 text-gray-500" />
-                    Responses
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      const id = openMenu.form.id;
-                      setOpenMenu(null);
-                      navigate(`/forms/${id}/preview`);
-                    }}
-                    className="w-full px-3.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
-                  >
-                    <Eye className="w-4 h-4 text-gray-500" />
-                    Preview
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      const id = openMenu.form.id;
-                      setOpenMenu(null);
-                      handleDuplicate(id);
-                    }}
-                    className="w-full px-3.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
-                  >
-                    <Copy className="w-4 h-4 text-gray-500" />
-                    Duplicate
-                  </button>
-                  <div className="my-1 border-t border-gray-100" />
-                  {openMenu.form.status !== "ARCHIVED" && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        const id = openMenu.form.id;
-                        setOpenMenu(null);
-                        handleArchive(id);
-                      }}
-                      className="w-full px-3.5 py-2 text-left text-xs font-medium text-amber-700 hover:bg-amber-50 flex items-center gap-2.5"
-                    >
-                      <Archive className="w-4 h-4 text-amber-600" />
-                      Archive
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      const targetForm = openMenu.form;
-                      setOpenMenu(null);
-                      setFormToDelete(targetForm);
-                    }}
-                    className="w-full px-3.5 py-2 text-left text-xs font-medium text-red-600 hover:bg-red-50 flex items-center gap-2.5"
-                  >
-                    <Trash className="w-4 h-4 text-red-500" />
-                    Delete
-                  </button>
-                </div>
+                <FormRowActionMenu
+                  menuRef={menuRef}
+                  openMenu={openMenu}
+                  onClose={() => setOpenMenu(null)}
+                  onNavigate={navigate}
+                  onApprove={handleApprove}
+                  onShare={setShareForm}
+                  onDuplicate={handleDuplicate}
+                  onArchive={handleArchive}
+                  onDelete={setFormToDelete}
+                />
               )}
 
               <Pagination

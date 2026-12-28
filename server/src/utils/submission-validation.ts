@@ -172,6 +172,53 @@ export function validateSubmissionAgainstSchema(
             } catch {}
           }
         }
+      } else if (field.type === "table") {
+        const rows = Array.isArray(val)
+          ? (val as Record<string, unknown>[])
+          : [];
+        const tCfg = field.tableConfig || {};
+        const minRows =
+          tCfg.rowMode === "fixed" ? tCfg.fixedRows || 1 : tCfg.minRows || 0;
+        const maxRows =
+          tCfg.rowMode === "fixed" ? tCfg.fixedRows || 50 : tCfg.maxRows || 100;
+
+        if (rows.length < minRows) {
+          errors[field.id] = `Please provide at least ${minRows} row(s)`;
+        } else if (rows.length > maxRows) {
+          errors[field.id] = `Maximum ${maxRows} row(s) allowed`;
+        } else {
+          for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+            const row = rows[rIdx] || {};
+            for (const col of tCfg.columns || []) {
+              const key = col.name || col.id;
+              const cellVal = row[key];
+              const empty =
+                cellVal === undefined || cellVal === null || cellVal === "";
+              if (col.required && empty) {
+                errors[field.id] = `Row ${rIdx + 1}: "${col.label}" is required`;
+                break;
+              }
+              if (
+                !empty &&
+                col.type === "email" &&
+                !EMAIL_REGEX.test(String(cellVal).trim())
+              ) {
+                errors[field.id] = `Row ${rIdx + 1}: "${col.label}" is invalid`;
+                break;
+              }
+              if (
+                !empty &&
+                col.type === "number" &&
+                Number.isNaN(Number(cellVal))
+              ) {
+                errors[field.id] =
+                  `Row ${rIdx + 1}: "${col.label}" must be a number`;
+                break;
+              }
+            }
+            if (errors[field.id]) break;
+          }
+        }
       } else if (
         (field.type === "file" || field.type === "image") &&
         typeof val === "object" &&

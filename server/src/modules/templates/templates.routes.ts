@@ -12,18 +12,85 @@ import {
   authorize,
 } from "@/middleware/auth.middleware";
 import { sendSuccess, sendError } from "@/utils/response";
+import { escapeRegex } from "@/utils/sanitize";
 
 const router = Router();
 
 const createTemplateSchema = z.object({
-  title: z.string().min(1, "Title is required"),
-  description: z.string().optional(),
-  category: z.string().min(1, "Category is required"),
+  title: z.string().trim().min(1, "Title is required").max(160),
+  description: z.string().trim().max(600).optional(),
+  category: z.string().trim().min(1, "Category is required").max(60),
   thumbnail: z.string().optional(),
   schema: z.any(),
   isPublic: z.boolean().optional(),
   isCustom: z.boolean().optional(),
 });
+
+const updateTemplateSchema = z.object({
+  title: z.string().trim().min(1).max(160).optional(),
+  description: z.string().trim().max(600).optional(),
+  category: z.string().trim().min(1).max(60).optional(),
+  isPublic: z.boolean().optional(),
+  schema: z.any().optional(),
+});
+
+function cloneSchemaWithFreshIds(rawSchema: any, title: string): any {
+  const cloned = JSON.parse(JSON.stringify(rawSchema || {}));
+  const fieldIdMap = new Map<string, string>();
+  const sectionIdMap = new Map<string, string>();
+
+  const sections = Array.isArray(cloned.sections)
+    ? cloned.sections.map((section: any) => {
+        const oldSectionId = section?.id;
+        const newSectionId = `sec_${uuidv4().slice(0, 8)}`;
+        if (typeof oldSectionId === "string" && oldSectionId) {
+          sectionIdMap.set(oldSectionId, newSectionId);
+        }
+        const fields = Array.isArray(section?.fields)
+          ? section.fields.map((field: any) => {
+              const oldFieldId = field?.id;
+              const newFieldId = `fld_${uuidv4().slice(0, 8)}`;
+              if (typeof oldFieldId === "string" && oldFieldId) {
+                fieldIdMap.set(oldFieldId, newFieldId);
+              }
+              return { ...field, id: newFieldId };
+            })
+          : [];
+        return { ...section, id: newSectionId, fields };
+      })
+    : [{ id: `sec_${uuidv4().slice(0, 8)}`, title: "General", fields: [] }];
+
+  const logic = Array.isArray(cloned.logic)
+    ? cloned.logic.map((rule: any) => ({
+        ...rule,
+        id: `logic_${uuidv4().slice(0, 8)}`,
+        conditions: Array.isArray(rule.conditions)
+          ? rule.conditions.map((c: any) => ({
+              ...c,
+              fieldId: fieldIdMap.get(c.fieldId) || c.fieldId,
+            }))
+          : rule.conditions,
+        actions: Array.isArray(rule.actions)
+          ? rule.actions.map((a: any) => ({
+              ...a,
+              targetId:
+                fieldIdMap.get(a.targetId) ||
+                sectionIdMap.get(a.targetId) ||
+                a.targetId,
+            }))
+          : rule.actions,
+      }))
+    : [];
+
+  return {
+    ...cloned,
+    id: uuidv4(),
+    title,
+    version: 1,
+    sections,
+    logic,
+  };
+}
 
 // GET /api/templates
 router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
@@ -37,7 +104,7 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
     };
 
     if (category && category !== "ALL") query.category = category;
-    if (search) query.title = { $regex: search, $options: "i" };
+    if (search) query.title = { $regex: escapeRegex(search), $options: "i" };
     if (favorite) query.favorites = req.user!.id;
 
     const templates = await Template.find(query).sort({ createdAt: -1 });
@@ -170,7 +237,7 @@ router.post(
 
       const clonedSchema =
         template.schema && Array.isArray(template.schema.sections)
-          ? { ...template.schema, id: uuidv4(), title, version: 1 }
+          ? cloneSchemaWithFreshIds(template.schema, title)
           : {
               id: uuidv4(),
               version: 1,
@@ -208,6 +275,37 @@ router.post(
   },
 );
 
+// PATCH /api/templates/:id
+router.patch(
+  "/:id",
+  authenticate,
+  authorize("SUPER_ADMIN", "ADMIN", "FORM_BUILDER"),
+  validate(updateTemplateSchema),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const template = await Template.findById(req.params.id);
+      if (!template) return sendError(res, "Template not found", 404);
+      const isPrivileged =
+        req.user!.role === "ADMIN" || req.user!.role === "SUPER_ADMIN";
+      if (!isPrivileged && template.createdBy?.toString() !== req.user!.id) {
+        return sendError(res, "Unauthorized to edit this template", 403);
+      }
+
+      const { title, description, category, isPublic, schema } = req.body;
+      if (title !== undefined) template.title = title;
+      if (description !== undefined) template.description = description;
+      if (category !== undefined) template.category = category;
+      if (isPublic !== undefined) template.isPublic = isPublic;
+      if (schema !== undefined) template.schema = schema;
+
+      await template.save();
+      return sendSuccess(res, template, "Template updated successfully");
+    } catch {
+      return sendError(res, "Failed to update template");
+    }
+  },
+);
+
 // DELETE /api/templates/:id
 router.delete(
   "/:id",
@@ -217,10 +315,9 @@ router.delete(
     try {
       const template = await Template.findById(req.params.id);
       if (!template) return sendError(res, "Template not found", 404);
-      if (
-        req.user!.role === "FORM_BUILDER" &&
-        template.createdBy.toString() !== req.user!.id
-      ) {
+      const isPrivileged =
+        req.user!.role === "ADMIN" || req.user!.role === "SUPER_ADMIN";
+      if (!isPrivileged && template.createdBy?.toString() !== req.user!.id) {
         return sendError(res, "Unauthorized", 403);
       }
       await template.deleteOne();

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { AdminLayout } from "@/features/admin/components/AdminLayout";
+import { AdminOverviewSkeleton } from "@/features/admin/components/AdminSkeleton";
 import { adminService } from "@/features/admin/api/admin.service";
 
 export function AdminRevenuePage() {
@@ -13,9 +14,7 @@ export function AdminRevenuePage() {
   return (
     <AdminLayout title="Revenue Analytics">
       {isLoading ? (
-        <div className="p-8 text-center text-sm text-gray-400">
-          Loading revenue analytics...
-        </div>
+        <AdminOverviewSkeleton />
       ) : (
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

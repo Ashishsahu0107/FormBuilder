@@ -79,6 +79,44 @@ export function validateFieldValue(
     }
   }
 
+  if (field.type === "table") {
+    const rows = Array.isArray(value)
+      ? (value as Record<string, unknown>[])
+      : [];
+    const tCfg = field.tableConfig;
+    const minRows =
+      tCfg?.rowMode === "fixed" ? tCfg.fixedRows || 1 : tCfg?.minRows || 0;
+    const maxRows =
+      tCfg?.rowMode === "fixed" ? tCfg.fixedRows || 50 : tCfg?.maxRows || 100;
+
+    if (rows.length < minRows) {
+      return `Please provide at least ${minRows} row(s) in ${field.label}`;
+    }
+    if (rows.length > maxRows) {
+      return `${field.label} allows at most ${maxRows} row(s)`;
+    }
+
+    for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+      const row = rows[rIdx] || {};
+      for (const col of tCfg?.columns || []) {
+        const key = col.name || col.id;
+        const cellVal = row[key];
+        const empty =
+          cellVal === undefined || cellVal === null || cellVal === "";
+        if (col.required && empty) {
+          return `Row ${rIdx + 1}: "${col.label}" is required`;
+        }
+        if (!empty && col.type === "email" && !EMAIL_REGEX.test(String(cellVal).trim())) {
+          return `Row ${rIdx + 1}: "${col.label}" must be a valid email`;
+        }
+        if (!empty && col.type === "number" && Number.isNaN(Number(cellVal))) {
+          return `Row ${rIdx + 1}: "${col.label}" must be a valid number`;
+        }
+      }
+    }
+    return null;
+  }
+
   if (field.type === "number" || field.type === "slider") {
     const num = Number(value);
     if (Number.isNaN(num)) {

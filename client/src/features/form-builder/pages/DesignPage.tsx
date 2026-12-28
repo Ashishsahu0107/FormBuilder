@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { themesService } from "@/features/form-builder/api/themes.service";
 import { FormDesigner } from "@/features/form-builder/components/designer/FormDesigner";
+import { FormDesignerSkeleton } from "@/features/form-builder/components/FormDesignerSkeleton";
 import {
   useFormQuery,
   formQueryKey,
@@ -55,11 +56,7 @@ export function DesignPage() {
   };
 
   if (loading) {
-    return (
-      <div className="flex h-screen items-center justify-center text-sm text-gray-500">
-        Loading designer...
-      </div>
-    );
+    return <FormDesignerSkeleton />;
   }
 
   if (isError || !form || !form.currentVersion) {

@@ -5,6 +5,10 @@ import type {
   FieldOption,
 } from "@/features/form-builder/types/schema";
 import { formatCalculatedValue } from "@/features/form-builder/logic/calculation";
+import {
+  getAlignmentClass,
+  getLiveInputStyleClasses,
+} from "@/features/form-builder/utils/display-settings";
 
 interface FieldRendererProps {
   field: FormField;
@@ -191,8 +195,13 @@ export function FieldRenderer({
 
   if (field.hidden && !isCanvas) return null;
 
+  const liveDisplay = field.liveDisplay;
+  const alignCls = getAlignmentClass(liveDisplay?.alignment);
+  const liveInputCls = getLiveInputStyleClasses(liveDisplay?.inputStyle);
+  const isLeftLabel = liveDisplay?.labelPosition === "left";
+
   const renderLabel = () => (
-    <>
+    <div className={alignCls}>
       <label className="block text-sm font-medium text-gray-700">
         {field.label}
         {field.required && <span className="text-red-500 ml-1">*</span>}
@@ -205,7 +214,32 @@ export function FieldRenderer({
       {field.description && (
         <p className="text-xs text-gray-500">{field.description}</p>
       )}
-    </>
+    </div>
+  );
+
+  const wrapField = (control: React.ReactNode) => (
+    <div
+      data-live-input-style={liveDisplay?.inputStyle || "default"}
+      data-live-align={liveDisplay?.alignment || "left"}
+      data-live-label-pos={liveDisplay?.labelPosition || "top"}
+      className={
+        isLeftLabel
+          ? "flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4"
+          : "space-y-1"
+      }
+    >
+      {isLeftLabel ? (
+        <>
+          <div className="sm:w-1/3 shrink-0 pt-1">{renderLabel()}</div>
+          <div className={`flex-1 min-w-0 space-y-1 ${alignCls}`}>{control}</div>
+        </>
+      ) : (
+        <>
+          {renderLabel()}
+          <div className={`space-y-1 ${alignCls}`}>{control}</div>
+        </>
+      )}
+    </div>
   );
 
   switch (field.type) {
@@ -214,9 +248,8 @@ export function FieldRenderer({
     case "phone":
     case "url":
     case "password":
-      return (
-        <div className="space-y-1">
-          {renderLabel()}
+      return wrapField(
+        <>
           <input
             type={
               field.type === "phone"
@@ -230,33 +263,31 @@ export function FieldRenderer({
             onChange={(e) => onChange?.(e.target.value)}
             disabled={isDisabled}
             readOnly={isCanvas}
-            className={`${baseClass} border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white ${error ? "border-red-500" : ""}`}
+            className={`${baseClass} border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white ${liveInputCls} ${alignCls} ${error ? "border-red-500" : ""}`}
           />
           {error && <p className="text-xs text-red-500">{error}</p>}
-        </div>
+        </>,
       );
 
     case "textarea":
-      return (
-        <div className="space-y-1">
-          {renderLabel()}
+      return wrapField(
+        <>
           <textarea
             placeholder={field.placeholder}
             value={(value as string) ?? ""}
             onChange={(e) => onChange?.(e.target.value)}
             disabled={isDisabled}
             readOnly={isCanvas}
-            rows={(field.config?.rows as number) || 4}
-            className={`${baseClass} border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y bg-white ${error ? "border-red-500" : ""}`}
+            rows={liveDisplay?.rows || (field.config?.rows as number) || 4}
+            className={`${baseClass} border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y bg-white ${liveInputCls} ${alignCls} ${error ? "border-red-500" : ""}`}
           />
           {error && <p className="text-xs text-red-500">{error}</p>}
-        </div>
+        </>,
       );
 
     case "number":
-      return (
-        <div className="space-y-1">
-          {renderLabel()}
+      return wrapField(
+        <>
           <input
             type="number"
             placeholder={field.placeholder}
@@ -269,10 +300,10 @@ export function FieldRenderer({
             min={field.config?.min as number}
             max={field.config?.max as number}
             step={field.config?.step as number}
-            className={`${baseClass} border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white ${error ? "border-red-500" : ""}`}
+            className={`${baseClass} border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white ${liveInputCls} ${alignCls} ${error ? "border-red-500" : ""}`}
           />
           {error && <p className="text-xs text-red-500">{error}</p>}
-        </div>
+        </>,
       );
 
     case "select": {
@@ -297,9 +328,8 @@ export function FieldRenderer({
             )
           : resolvedOptions;
 
-      return (
-        <div className="space-y-1">
-          {renderLabel()}
+      return wrapField(
+        <>
           {isSearchable && !isCanvas && (
             <input
               type="text"
@@ -314,7 +344,7 @@ export function FieldRenderer({
               value={(value as string) ?? ""}
               onChange={(e) => onChange?.(e.target.value)}
               disabled={isDisabled || isCanvas || optionsLoading}
-              className={`${baseClass} border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white ${error ? "border-red-500" : ""}`}
+              className={`${baseClass} border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white ${liveInputCls} ${alignCls} ${error ? "border-red-500" : ""}`}
             >
               <option value="">
                 {optionsLoading
@@ -335,7 +365,7 @@ export function FieldRenderer({
             <p className="text-xs text-amber-600">{optionsError}</p>
           )}
           {error && <p className="text-xs text-red-500">{error}</p>}
-        </div>
+        </>,
       );
     }
 
@@ -375,12 +405,14 @@ export function FieldRenderer({
       );
     }
 
-    case "radio":
-      return (
-        <div className="space-y-1">
-          {renderLabel()}
+    case "radio": {
+      const isHorizontal =
+        liveDisplay?.optionsLayout === "horizontal" ||
+        field.config?.layout === "horizontal";
+      return wrapField(
+        <>
           <div
-            className={`flex ${field.config?.layout === "horizontal" ? "flex-row flex-wrap gap-4" : "flex-col gap-2"}`}
+            className={`flex ${isHorizontal ? "flex-row flex-wrap gap-4" : "flex-col gap-2"}`}
           >
             {(field.options || []).map((opt) => (
               <label
@@ -400,8 +432,9 @@ export function FieldRenderer({
             ))}
           </div>
           {error && <p className="text-xs text-red-500">{error}</p>}
-        </div>
+        </>,
       );
+    }
 
     case "yesno":
       return (
@@ -431,11 +464,13 @@ export function FieldRenderer({
         </div>
       );
 
-    case "checkbox":
-      return (
-        <div className="space-y-1">
-          {renderLabel()}
-          <div className="flex flex-col gap-2">
+    case "checkbox": {
+      const isHorizontal = liveDisplay?.optionsLayout === "horizontal";
+      return wrapField(
+        <>
+          <div
+            className={`flex ${isHorizontal ? "flex-row flex-wrap gap-4" : "flex-col gap-2"}`}
+          >
             {(field.options || []).map((opt) => (
               <label
                 key={opt.value}
@@ -466,8 +501,9 @@ export function FieldRenderer({
             ))}
           </div>
           {error && <p className="text-xs text-red-500">{error}</p>}
-        </div>
+        </>,
       );
+    }
 
     case "date":
     case "dob":
@@ -887,6 +923,201 @@ export function FieldRenderer({
             </button>
           )}
         </div>
+      );
+    }
+
+    case "table": {
+      const tCfg = field.tableConfig || {
+        columns: [
+          { id: "col_1", name: "col_1", label: "Column 1", type: "text" as const },
+          { id: "col_2", name: "col_2", label: "Column 2", type: "text" as const },
+        ],
+        rowMode: "dynamic" as const,
+        fixedRows: 3,
+        minRows: 1,
+        maxRows: 20,
+        showHeader: true,
+        bordered: true,
+        cellPadding: "normal" as const,
+        rowHeight: 38,
+      };
+      const cols = tCfg.columns || [];
+      const isFixed = tCfg.rowMode === "fixed";
+      const fixedCount = Math.max(1, tCfg.fixedRows ?? 3);
+      const minRows = isFixed ? fixedCount : Math.max(0, tCfg.minRows ?? 1);
+      const maxRows = isFixed ? fixedCount : Math.max(minRows, tCfg.maxRows ?? 20);
+
+      const rawRows = Array.isArray(value)
+        ? (value as Record<string, unknown>[])
+        : [];
+      const targetInitialCount = isFixed ? fixedCount : Math.max(1, minRows);
+      const rows: Record<string, unknown>[] =
+        rawRows.length > 0
+          ? isFixed
+            ? Array.from({ length: fixedCount }, (_, i) => rawRows[i] || {})
+            : rawRows
+          : Array.from({ length: targetInitialCount }, () => ({}));
+
+      const showHeader = liveDisplay?.showHeader ?? tCfg.showHeader ?? true;
+      const bordered = liveDisplay?.bordered ?? tCfg.bordered ?? true;
+      const paddingCls =
+        (liveDisplay?.cellPadding || tCfg.cellPadding) === "compact"
+          ? "px-2 py-1"
+          : (liveDisplay?.cellPadding || tCfg.cellPadding) === "relaxed"
+            ? "px-3.5 py-2.5"
+            : "px-2.5 py-1.5";
+      const rowH = liveDisplay?.rowHeight ?? tCfg.rowHeight ?? 38;
+      const borderCls = bordered ? "border border-gray-200" : "border-b border-gray-100";
+
+      const updateCell = (rowIdx: number, colKey: string, cellVal: unknown) => {
+        const next = rows.map((r, i) =>
+          i === rowIdx ? { ...r, [colKey]: cellVal } : r,
+        );
+        onChange?.(next);
+      };
+
+      const addRow = () => {
+        if (rows.length >= maxRows) return;
+        onChange?.([...rows, {}]);
+      };
+
+      const removeRow = (rowIdx: number) => {
+        if (rows.length <= minRows) return;
+        onChange?.(rows.filter((_, i) => i !== rowIdx));
+      };
+
+      return wrapField(
+        <div className="space-y-2">
+          <div
+            className={`w-full overflow-x-auto rounded-lg bg-white ${
+              bordered ? "border border-gray-200" : ""
+            }`}
+          >
+            <table className="w-full border-collapse text-xs">
+              {showHeader && (
+                <thead>
+                  <tr className="bg-gray-50">
+                    {cols.map((col) => (
+                      <th
+                        key={col.id}
+                        style={{ width: col.width || undefined }}
+                        className={`${paddingCls} ${borderCls} font-semibold text-gray-700 ${alignCls} whitespace-nowrap`}
+                      >
+                        {col.label}
+                        {col.required && (
+                          <span className="text-red-500 ml-0.5">*</span>
+                        )}
+                      </th>
+                    ))}
+                    {!isFixed && !isCanvas && (
+                      <th
+                        className={`${paddingCls} ${borderCls} w-10 text-center text-gray-400`}
+                      >
+                        #
+                      </th>
+                    )}
+                  </tr>
+                </thead>
+              )}
+              <tbody>
+                {rows.map((row, rIdx) => (
+                  <tr key={rIdx} style={{ height: `${rowH}px` }}>
+                    {cols.map((col) => {
+                      const colKey = col.name || col.id;
+                      const cellVal = row[colKey];
+                      return (
+                        <td
+                          key={col.id}
+                          className={`${paddingCls} ${borderCls} align-middle`}
+                        >
+                          {col.type === "checkbox" ? (
+                            <div className="flex justify-center">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(cellVal)}
+                                disabled={isDisabled || isCanvas}
+                                onChange={(e) =>
+                                  updateCell(rIdx, colKey, e.target.checked)
+                                }
+                                className="h-4 w-4 rounded border-gray-300 text-blue-600"
+                              />
+                            </div>
+                          ) : col.type === "select" ? (
+                            <select
+                              value={String(cellVal ?? "")}
+                              disabled={isDisabled || isCanvas}
+                              onChange={(e) =>
+                                updateCell(rIdx, colKey, e.target.value)
+                              }
+                              className={`w-full border border-gray-200 rounded px-2 py-1 text-xs bg-white focus:outline-none focus:border-blue-500 ${liveInputCls}`}
+                            >
+                              <option value="">
+                                {col.placeholder || "Select..."}
+                              </option>
+                              {(col.options || []).map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <input
+                              type={col.type}
+                              value={
+                                cellVal === undefined || cellVal === null
+                                  ? ""
+                                  : String(cellVal)
+                              }
+                              placeholder={col.placeholder || ""}
+                              disabled={isDisabled}
+                              readOnly={isCanvas}
+                              onChange={(e) =>
+                                updateCell(
+                                  rIdx,
+                                  colKey,
+                                  col.type === "number" && e.target.value !== ""
+                                    ? Number(e.target.value)
+                                    : e.target.value,
+                                )
+                              }
+                              className={`w-full border border-gray-200 rounded px-2 py-1 text-xs bg-white focus:outline-none focus:border-blue-500 ${liveInputCls} ${alignCls}`}
+                            />
+                          )}
+                        </td>
+                      );
+                    })}
+                    {!isFixed && !isCanvas && (
+                      <td
+                        className={`${paddingCls} ${borderCls} text-center align-middle`}
+                      >
+                        <button
+                          type="button"
+                          disabled={rows.length <= minRows}
+                          onClick={() => removeRow(rIdx)}
+                          className="p-1 text-gray-400 hover:text-red-500 disabled:opacity-30"
+                          title="Delete row"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {!isFixed && !isCanvas && rows.length < maxRows && (
+            <button
+              type="button"
+              onClick={addRow}
+              className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700"
+            >
+              + {tCfg.addButtonText || "Add Row"}
+            </button>
+          )}
+          {error && <p className="text-xs text-red-500">{error}</p>}
+        </div>,
       );
     }
 

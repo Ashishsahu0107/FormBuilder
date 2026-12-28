@@ -9,7 +9,10 @@ import {
   Trash2,
   RefreshCw,
   Copy,
+  GitBranch,
 } from "lucide-react";
+import { WorkflowBuilderPanel } from "./WorkflowBuilderPanel";
+import { AutomationsAccessTab } from "./AutomationsAccessTab";
 import {
   Dialog,
   DialogContent,
@@ -172,18 +175,21 @@ export function AutomationsModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col p-0 overflow-hidden bg-white">
+      <DialogContent className="max-w-5xl max-h-[88vh] flex flex-col p-0 overflow-hidden bg-white">
         <DialogHeader className="px-6 py-4 border-b border-gray-200">
           <DialogTitle className="text-base font-bold">
-            Automations, Webhooks & Access Control
+            Workflows, Automations, Webhooks & Access Control
           </DialogTitle>
         </DialogHeader>
 
         <Tabs
-          defaultValue="webhooks"
+          defaultValue="workflows"
           className="flex-1 flex flex-col min-h-0 overflow-hidden"
         >
-          <TabsList className="mx-6 mt-3 grid grid-cols-3">
+          <TabsList className="mx-6 mt-3 grid grid-cols-4">
+            <TabsTrigger value="workflows" className="gap-1.5 text-xs">
+              <GitBranch className="w-3.5 h-3.5" /> Workflows
+            </TabsTrigger>
             <TabsTrigger value="webhooks" className="gap-1.5 text-xs">
               <WebhookIcon className="w-3.5 h-3.5" /> Webhooks
             </TabsTrigger>
@@ -196,6 +202,9 @@ export function AutomationsModal({
           </TabsList>
 
           <div className="flex-1 overflow-y-auto p-6">
+            <TabsContent value="workflows" className="mt-0">
+              <WorkflowBuilderPanel formId={formId} fields={fields} />
+            </TabsContent>
             {/* WEBHOOKS */}
             <TabsContent value="webhooks" className="space-y-5 mt-0">
               <form onSubmit={handleCreateWebhook} className="flex gap-2">
@@ -446,114 +455,25 @@ export function AutomationsModal({
 
             {/* ACCESS CONTROL, CAPTCHA & SAVE-AND-CONTINUE */}
             <TabsContent value="access" className="space-y-4 mt-0">
-              <div className="space-y-1.5">
-                <Label className="text-xs">
-                  Form Password Protection (leave blank to keep unchanged)
-                </Label>
-                <div className="flex gap-2">
-                  <Input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Set new form password..."
-                    className="h-8 text-xs flex-1"
-                  />
-                  {initialForm?.accessControl?.hasPassword && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={async () => {
-                        await automationService.updateAccessSettings(formId, {
-                          clearPassword: true,
-                        });
-                        toast.success("Password removed");
-                      }}
-                      className="h-8 text-xs text-red-600"
-                    >
-                      Clear
-                    </Button>
-                  )}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs">
-                  Allowed Embed/Origin Domains (comma-separated)
-                </Label>
-                <Input
-                  value={allowedDomains}
-                  onChange={(e) => setAllowedDomains(e.target.value)}
-                  placeholder="school.edu, portal.company.com"
-                  className="h-8 text-xs"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs">
-                  Custom Unavailable / Closed Message
-                </Label>
-                <Input
-                  value={unavailableMessage}
-                  onChange={(e) => setUnavailableMessage(e.target.value)}
-                  placeholder="Applications are currently closed."
-                  className="h-8 text-xs"
-                />
-              </div>
-
-              <div className="space-y-2.5 pt-2 border-t border-gray-100 text-xs">
-                <label className="flex items-center justify-between cursor-pointer">
-                  <span>Honeypot Anti-Spam Protection</span>
-                  <input
-                    type="checkbox"
-                    checked={honeypotEnabled}
-                    onChange={(e) => setHoneypotEnabled(e.target.checked)}
-                  />
-                </label>
-                <label className="flex items-center justify-between cursor-pointer">
-                  <span>Enable CAPTCHA Verification</span>
-                  <input
-                    type="checkbox"
-                    checked={captchaEnabled}
-                    onChange={(e) => setCaptchaEnabled(e.target.checked)}
-                  />
-                </label>
-                <label className="flex items-center justify-between cursor-pointer">
-                  <span>Enable Save & Continue Later (Draft Resume Links)</span>
-                  <input
-                    type="checkbox"
-                    checked={saveAndContinueEnabled}
-                    onChange={(e) =>
-                      setSaveAndContinueEnabled(e.target.checked)
-                    }
-                  />
-                </label>
-                {saveAndContinueEnabled && (
-                  <div className="flex items-center justify-between pl-4">
-                    <span className="text-gray-500">
-                      Draft Expiration (Days)
-                    </span>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={30}
-                      value={expiryDays}
-                      onChange={(e) =>
-                        setExpiryDays(Number(e.target.value) || 7)
-                      }
-                      className="w-20 h-7 text-xs"
-                    />
-                  </div>
-                )}
-              </div>
-
-              <Button
-                type="button"
-                onClick={handleSaveAccess}
-                className="w-full"
-              >
-                Save Access & Security Settings
-              </Button>
+              <AutomationsAccessTab
+                formId={formId}
+                hasPassword={initialForm?.accessControl?.hasPassword}
+                password={password}
+                onPasswordChange={setPassword}
+                allowedDomains={allowedDomains}
+                onAllowedDomainsChange={setAllowedDomains}
+                unavailableMessage={unavailableMessage}
+                onUnavailableMessageChange={setUnavailableMessage}
+                honeypotEnabled={honeypotEnabled}
+                onHoneypotEnabledChange={setHoneypotEnabled}
+                captchaEnabled={captchaEnabled}
+                onCaptchaEnabledChange={setCaptchaEnabled}
+                saveAndContinueEnabled={saveAndContinueEnabled}
+                onSaveAndContinueEnabledChange={setSaveAndContinueEnabled}
+                expiryDays={expiryDays}
+                onExpiryDaysChange={setExpiryDays}
+                onSaveAccess={handleSaveAccess}
+              />
             </TabsContent>
           </div>
         </Tabs>

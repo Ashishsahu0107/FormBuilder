@@ -5,6 +5,7 @@ import { useFormQuery } from "@/features/form-builder/hooks/useFormQuery";
 import { printService } from "@/features/form-builder/api/print.service";
 import { FormRenderer } from "@/features/form-builder/components/FormRenderer";
 import { PrintableFormDocument } from "@/features/form-builder/print/PrintableFormDocument";
+import { Skeleton } from "@/shared/components/ui/skeleton";
 import { mergeThemeConfig } from "@/features/form-builder/utils/themes";
 import {
   mergePrintSettings,
@@ -80,8 +81,19 @@ export function PreviewPage() {
 
   if (loading) {
     return (
-      <div className="flex h-screen items-center justify-center">
-        Loading preview...
+      <div className="min-h-screen bg-gray-100 p-6 sm:p-10 flex justify-center">
+        <div className="w-full max-w-3xl bg-white rounded-xl border border-gray-200 p-8 space-y-6 h-fit">
+          <div className="space-y-2 border-b border-gray-100 pb-4">
+            <Skeleton className="h-7 w-60" />
+            <Skeleton className="h-4 w-80 max-w-full" />
+          </div>
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="space-y-2">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-10 w-full rounded-md" />
+            </div>
+          ))}
+        </div>
       </div>
     );
   }

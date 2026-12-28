@@ -2,6 +2,7 @@ import { FIELD_REGISTRY } from "../../utils/field-registry";
 
 export const ADVANCED_FIELD_TYPES = new Set([
   "address",
+  "table",
   "hidden",
   "repeater",
   "calculation",

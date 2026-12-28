@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { Search, Ban, CheckCircle } from "lucide-react";
 import { AdminLayout } from "@/features/admin/components/AdminLayout";
+import { AdminTableSkeleton } from "@/features/admin/components/AdminSkeleton";
 import { adminService } from "@/features/admin/api/admin.service";
 import { Input } from "@/shared/components/ui/input";
 import { Button } from "@/shared/components/ui/button";
@@ -69,8 +70,8 @@ export function AdminFormsPage() {
 
         <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
           {isLoading ? (
-            <div className="p-8 text-center text-sm text-gray-400">
-              Loading forms...
+            <div className="p-4">
+              <AdminTableSkeleton columns={5} rows={6} />
             </div>
           ) : (
             <>

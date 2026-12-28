@@ -55,11 +55,13 @@ export type PrintableFieldStyle =
 export interface PrintFieldConfig {
   style?: PrintableFieldStyle;
   labelPosition?: "top" | "left" | "hidden";
+  alignment?: "left" | "center" | "right";
   width?: "full" | "half" | "third" | "quarter" | "custom";
   customWidthPct?: number;
   height?: number;
   lines?: number;
   lineSpacing?: number;
+  charBoxes?: number;
   borderStyle?: "solid" | "dashed" | "dotted" | "none";
   borderThickness?: number;
   borderRadius?: number;

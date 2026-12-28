@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { formsService } from "@/features/forms/api/forms.service";
 import { workflowService } from "@/features/forms/api/workflow.service";
 import { FormBuilder } from "@/features/form-builder/components/builder/FormBuilder";
+import { FormBuilderSkeleton } from "@/features/form-builder/components/FormBuilderSkeleton";
 import {
   useFormQuery,
   formQueryKey,
@@ -103,11 +104,7 @@ export function BuilderPage() {
   );
 
   if (loading) {
-    return (
-      <div className="flex h-screen items-center justify-center text-sm text-gray-500">
-        Loading builder...
-      </div>
-    );
+    return <FormBuilderSkeleton />;
   }
 
   if (isError) {

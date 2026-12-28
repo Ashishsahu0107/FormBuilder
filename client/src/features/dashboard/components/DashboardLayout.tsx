@@ -1,15 +1,7 @@
 import { useState, useRef, useEffect, ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import {
-  LayoutDashboard,
-  FileText,
   PlusCircle,
-  Inbox,
-  BarChart3,
-  Layers,
-  Users,
-  Settings,
-  HelpCircle,
   Bell,
   Search,
   Menu,
@@ -17,9 +9,11 @@ import {
   LogOut,
   ChevronDown,
   ShieldCheck,
-  QrCode,
+  Settings,
 } from "lucide-react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { useUiConfig } from "@/shared/hooks/useUiConfig";
+import { DynamicSidebar } from "@/shared/components/dynamic";
 import { useNotifications } from "@/features/notifications/hooks/useNotifications";
 import { NotificationDrawer } from "@/features/notifications/components/NotificationDrawer";
 import { CreateFormDialog } from "./CreateFormDialog";
@@ -57,6 +51,7 @@ export function DashboardLayout({ children, title }: DashboardLayoutProps) {
   }, []);
 
   const { unreadCount } = useNotifications(user?.id);
+  const { navigation, can, isLoading: uiLoading } = useUiConfig();
 
   const handleGlobalSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,107 +59,70 @@ export function DashboardLayout({ children, title }: DashboardLayoutProps) {
     navigate(`/forms?search=${encodeURIComponent(searchQuery.trim())}`);
   };
 
-  const navItems = [
-    { label: "Overview", to: "/dashboard", icon: LayoutDashboard, end: true },
-    { label: "My Forms", to: "/forms", icon: FileText },
-    { label: "Responses", to: "/responses", icon: Inbox },
-    { label: "Analytics", to: "/analytics", icon: BarChart3 },
-    { label: "Templates", to: "/templates", icon: Layers },
-    {
-      label: "Form Access & Automation",
-      to: "/access-automation",
-      icon: QrCode,
-    },
-    { label: "Team", to: "/team", icon: Users },
-    { label: "Settings", to: "/settings", icon: Settings },
-    { label: "Help & Support", to: "/help", icon: HelpCircle },
-  ];
-
   const renderSidebarContent = () => (
-    <div className="flex flex-col h-full bg-slate-900 text-slate-200">
-      {/* Brand */}
-      <div className="h-16 px-5 flex items-center justify-between border-b border-slate-800 shrink-0">
-        <div onClick={() => navigate("/")} className="cursor-pointer">
-          <BrandLogo variant="dark" size="sm" subtitle="Enterprise Suite" />
-        </div>
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(false)}
-          className="lg:hidden p-1 text-slate-400 hover:text-white"
-        >
-          <X className="w-5 h-5" />
-        </button>
-      </div>
-
-      {/* Create Form CTA */}
-      <div className="p-4">
-        <button
-          type="button"
-          onClick={() => {
-            setMobileMenuOpen(false);
-            setCreateOpen(true);
-          }}
-          className="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 text-white font-medium text-sm py-2.5 px-4 rounded-lg shadow-sm transition-colors"
-        >
-          <PlusCircle className="w-4 h-4" />
-          Create Form
-        </button>
-      </div>
-
-      {/* Navigation Links */}
-      <nav className="flex-1 px-3 space-y-1 overflow-y-auto">
-        {["SUPER_ADMIN", "ADMIN", "SUPPORT_ADMIN", "FINANCE_ADMIN"].includes(
-          user?.role || "",
-        ) && (
-          <NavLink
-            to="/admin"
+    <DynamicSidebar
+      items={navigation}
+      isLoading={uiLoading}
+      onNavigate={() => setMobileMenuOpen(false)}
+      header={
+        <div className="h-16 px-5 flex items-center justify-between border-b border-slate-800 shrink-0">
+          <div onClick={() => navigate("/")} className="cursor-pointer">
+            <BrandLogo variant="dark" size="sm" subtitle="Enterprise Suite" />
+          </div>
+          <button
+            type="button"
             onClick={() => setMobileMenuOpen(false)}
-            className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-600/30 mb-2"
+            className="lg:hidden p-1 text-slate-400 hover:text-white"
           >
-            <ShieldCheck className="w-4 h-4 shrink-0" />
-            <span>Super Admin</span>
-          </NavLink>
-        )}
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          return (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              onClick={() => setMobileMenuOpen(false)}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                  isActive
-                    ? "bg-slate-800 text-white"
-                    : "text-slate-400 hover:text-white hover:bg-slate-800/60"
-                }`
-              }
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+      }
+      topAction={
+        <div className="p-4 space-y-2">
+          {can("canCreateForm") && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setCreateOpen(true);
+              }}
+              className="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 text-white font-medium text-sm py-2.5 px-4 rounded-lg shadow-sm transition-colors"
             >
-              <Icon className="w-4 h-4 shrink-0" />
-              <span>{item.label}</span>
+              <PlusCircle className="w-4 h-4" />
+              Create Form
+            </button>
+          )}
+          {can("canAccessAdmin") && (
+            <NavLink
+              to="/admin"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-600/30"
+            >
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span>Super Admin</span>
             </NavLink>
-          );
-        })}
-      </nav>
-
-      {/* Footer User Card */}
-      <div className="p-4 border-t border-slate-800">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-full bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-blue-300 font-semibold text-xs shrink-0">
-            {user?.name?.charAt(0).toUpperCase() || "U"}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium text-white truncate">
-              {user?.name}
-            </p>
-            <p className="text-[11px] text-slate-400 truncate">
-              {user?.role?.replace(/_/g, " ")}
-            </p>
+          )}
+        </div>
+      }
+      footer={
+        <div className="p-4 border-t border-slate-800">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-full bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-blue-300 font-semibold text-xs shrink-0">
+              {user?.name?.charAt(0).toUpperCase() || "U"}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium text-white truncate">
+                {user?.name}
+              </p>
+              <p className="text-[11px] text-slate-400 truncate">
+                {user?.role?.replace(/_/g, " ")}
+              </p>
+            </div>
           </div>
         </div>
-      </div>
-    </div>
+      }
+    />
   );
 
   return (

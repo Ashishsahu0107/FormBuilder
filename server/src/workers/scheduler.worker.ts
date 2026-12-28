@@ -1,6 +1,8 @@
 import { Form } from "@/models/Form.model";
 import { FormSchedule } from "@/models/FormSchedule.model";
+import { WorkflowAutomation } from "@/models/WorkflowAutomation.model";
 import { dispatchFormLifecycleWebhook } from "@/utils/automation-dispatcher";
+import { enqueueWorkflowTrigger } from "@/utils/workflow-engine";
 
 let timer: NodeJS.Timeout | null = null;
 let isRunning = false;
@@ -132,7 +134,33 @@ export async function processDueSchedules(): Promise<{
         dispatchFormLifecycleWebhook(updated, "form.expired", {
           expiredAt: updated.expirySettings?.expiresAt || updated.expiresAt,
         });
+        enqueueWorkflowTrigger({
+          form: updated,
+          triggerType: "form_expired",
+          idempotencyKey: `expired_${String(updated._id)}_${now.toISOString().slice(0, 13)}`,
+        }).catch(() => {});
       }
+    }
+
+    // 4. Execute scheduled_datetime workflows
+    const dueWorkflows = await WorkflowAutomation.find({
+      enabled: true,
+      triggerType: "scheduled_datetime",
+      scheduledAt: { $lte: now },
+      lastScheduledRunAt: { $exists: false },
+    }).lean();
+    for (const wf of dueWorkflows) {
+      const form = await Form.findOne({ _id: wf.formId, deletedAt: null }).lean();
+      if (!form) continue;
+      await WorkflowAutomation.updateOne(
+        { _id: wf._id },
+        { $set: { lastScheduledRunAt: now } },
+      );
+      enqueueWorkflowTrigger({
+        form,
+        triggerType: "scheduled_datetime",
+        idempotencyKey: `scheduled_${String(wf._id)}_${now.toISOString().slice(0, 16)}`,
+      }).catch(() => {});
     }
   } catch (err) {
     console.error("[Scheduler Worker Error]", err);

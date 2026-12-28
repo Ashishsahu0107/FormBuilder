@@ -283,7 +283,13 @@ export function PrintableFieldRenderer({
       }
 
       const count =
-        style === "ddmmyyyy" ? 8 : style === "digit_boxes" ? 10 : 14;
+        config.charBoxes && config.charBoxes > 0
+          ? config.charBoxes
+          : style === "ddmmyyyy"
+            ? 8
+            : style === "digit_boxes"
+              ? 10
+              : 14;
       const chars = displayValue.replace(/[^a-zA-Z0-9]/g, "").split("");
       return (
         <div className="flex flex-wrap items-center gap-1">
@@ -445,36 +451,98 @@ export function PrintableFieldRenderer({
     }
 
     // 6. Repeater / Table
-    if (field.type === "repeater") {
-      const rows = config.tableRows || 4;
-      const cols = config.tableCols || 3;
+    if (
+      field.type === "repeater" ||
+      field.type === "table" ||
+      style === "table_bordered" ||
+      style === "table_grid"
+    ) {
+      const tCfg = field.tableConfig;
+      const tableCols =
+        tCfg?.columns && tCfg.columns.length > 0
+          ? tCfg.columns
+          : Array.from({ length: config.tableCols || 3 }).map((_, idx) => ({
+              id: `col_${idx + 1}`,
+              name: `col_${idx + 1}`,
+              label: `Column ${idx + 1}`,
+              type: "text" as const,
+              width: undefined,
+            }));
+
+      const rawRows = Array.isArray(value)
+        ? (value as Record<string, unknown>[])
+        : [];
+      const rowCount =
+        mode === "filled" && rawRows.length > 0
+          ? rawRows.length
+          : config.tableRows ||
+            (tCfg?.rowMode === "fixed"
+              ? tCfg.fixedRows || 3
+              : Math.max(tCfg?.minRows || 3, 3));
+
+      const showHeader = tCfg?.showHeader ?? true;
+      const bordered =
+        borderStyle !== "none" && (tCfg?.bordered ?? true);
+      const cellBorder = bordered
+        ? `${borderW}px ${borderStyle} ${borderColor}`
+        : `1px solid #e5e7eb`;
+      const rowHeight = config.height || tCfg?.rowHeight || 28;
+      const align = config.alignment || tCfg?.alignment || "left";
+
       return (
         <table className="w-full border-collapse text-xs">
-          <thead>
-            <tr>
-              {Array.from({ length: cols }).map((_, c) => (
-                <th
-                  key={c}
-                  className="bg-gray-100 text-left px-2 py-1.5 font-semibold text-gray-800"
-                  style={{ border: `${borderW}px solid ${borderColor}` }}
-                >
-                  Column {c + 1}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {Array.from({ length: rows }).map((_, r) => (
-              <tr key={r}>
-                {Array.from({ length: cols }).map((_, c) => (
-                  <td
-                    key={c}
-                    className="h-7 px-2"
-                    style={{ border: `${borderW}px solid ${borderColor}` }}
-                  />
+          {showHeader && (
+            <thead>
+              <tr>
+                {tableCols.map((col) => (
+                  <th
+                    key={col.id}
+                    className={`bg-gray-100 px-2 py-1.5 font-semibold text-gray-800 text-${align}`}
+                    style={{
+                      width: col.width || undefined,
+                      border: cellBorder,
+                      fontSize: `${Math.max(8, fontSize - 1)}px`,
+                    }}
+                  >
+                    {col.label}
+                  </th>
                 ))}
               </tr>
-            ))}
+            </thead>
+          )}
+          <tbody>
+            {Array.from({ length: rowCount }).map((_, rIdx) => {
+              const rowObj = rawRows[rIdx] || {};
+              return (
+                <tr key={rIdx} style={{ height: `${rowHeight}px` }}>
+                  {tableCols.map((col) => {
+                    const colKey = col.name || col.id;
+                    const cellVal =
+                      mode === "blank" ? undefined : rowObj[colKey];
+                    const cellText =
+                      col.type === "checkbox"
+                        ? cellVal
+                          ? "☑"
+                          : "☐"
+                        : cellVal !== undefined && cellVal !== null
+                          ? String(cellVal)
+                          : "";
+                    return (
+                      <td
+                        key={col.id}
+                        className={`px-2 py-1 text-gray-900 text-${align}`}
+                        style={{
+                          border: cellBorder,
+                          fontSize: `${Math.max(8, fontSize - 1)}px`,
+                        }}
+                      >
+                        {cellText}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       );
@@ -639,11 +707,18 @@ export function PrintableFieldRenderer({
     );
   };
 
+  const alignClass =
+    config.alignment === "center"
+      ? "text-center"
+      : config.alignment === "right"
+        ? "text-right"
+        : "text-left";
+
   return (
     <div
       className={`${
         config.labelPosition === "left" ? "flex items-start" : "block"
-      }`}
+      } ${alignClass}`}
       style={{
         paddingBottom: `${config.answerSpace ?? 6}px`,
       }}

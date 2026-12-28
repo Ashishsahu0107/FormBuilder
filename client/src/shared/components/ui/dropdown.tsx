@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
+import { Skeleton } from "@/shared/components/ui/skeleton";
 
 export interface DropdownOption {
   value: string;
@@ -16,6 +17,7 @@ export interface DropdownProps {
   options: DropdownOption[];
   placeholder?: string;
   disabled?: boolean;
+  loading?: boolean;
   searchable?: boolean;
   searchPlaceholder?: string;
   className?: string;
@@ -29,6 +31,7 @@ export function Dropdown({
   options,
   placeholder = "Select an option...",
   disabled = false,
+  loading = false,
   searchable = false,
   searchPlaceholder = "Search...",
   className,
@@ -113,7 +116,9 @@ export function Dropdown({
         )}
       >
         <span className="flex min-w-0 flex-1 items-center gap-2 truncate">
-          {selected ? (
+          {loading ? (
+            <Skeleton className="h-4 w-32" />
+          ) : selected ? (
             <>
               <span className="truncate">{selected.label}</span>
               {selected.badge && (
@@ -159,7 +164,13 @@ export function Dropdown({
           )}
 
           <div className="max-h-64 overflow-y-auto p-1.5">
-            {filteredOptions.length === 0 ? (
+            {loading ? (
+              <div className="space-y-1.5 p-1">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <Skeleton key={i} className="h-8 w-full rounded-lg" />
+                ))}
+              </div>
+            ) : filteredOptions.length === 0 ? (
               <div className="px-3 py-4 text-center text-xs text-gray-400">
                 No options found
               </div>

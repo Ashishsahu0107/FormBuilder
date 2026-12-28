@@ -1,12 +1,31 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { authService } from "../api/auth.service";
 import type { AuthUser, OtpDispatchResponse } from "../types/auth.types";
+import {
+  getStoredRefreshToken,
+  getStoredSessionExpiresAt,
+  getStoredToken,
+  onSessionStateChange,
+  performLocalLogout,
+  saveSessionTokens,
+  SESSION_EXPIRES_AT_KEY,
+  subscribeToAuthEvents,
+  triggerSessionExpiration,
+} from "../utils/sessionManager";
 
 interface AuthContextType {
   user: AuthUser | null;
   isLoading: boolean;
+  sessionExpiresAt: number | null;
   login: (email: string, password: string) => Promise<void>;
   forgotPassword: (email: string) => Promise<{ resetToken: string }>;
   resetPassword: (
@@ -33,9 +52,42 @@ export const authQueryKeys = {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const [hasToken, setHasToken] = useState<boolean>(
-    () => !!localStorage.getItem("token"),
+  const [hasToken, setHasToken] = useState<boolean>(() => !!getStoredToken());
+  const [sessionExpiresAt, setSessionExpiresAt] = useState<number | null>(() =>
+    getStoredSessionExpiresAt(),
   );
+
+  const syncFromStorage = useCallback(() => {
+    setHasToken(!!getStoredToken());
+    setSessionExpiresAt(getStoredSessionExpiresAt());
+  }, []);
+
+  useEffect(() => {
+    return onSessionStateChange(syncFromStorage);
+  }, [syncFromStorage]);
+
+  // Multi-tab synchronization: handle logout, session expiration, login, and token rotation across tabs
+  useEffect(() => {
+    return subscribeToAuthEvents({
+      onSessionExpired: (message) => {
+        setHasToken(false);
+        setSessionExpiresAt(null);
+        triggerSessionExpiration({ message, broadcast: false });
+      },
+      onLogout: () => {
+        setHasToken(false);
+        setSessionExpiresAt(null);
+        performLocalLogout({ broadcast: false, redirect: true });
+      },
+      onTokenRefreshed: () => {
+        syncFromStorage();
+      },
+      onLogin: () => {
+        syncFromStorage();
+        queryClient.invalidateQueries({ queryKey: authQueryKeys.me });
+      },
+    });
+  }, [queryClient, syncFromStorage]);
 
   const { data: user = null, isLoading } = useQuery<AuthUser | null>({
     queryKey: authQueryKeys.me,
@@ -46,16 +98,64 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryFn: async ({ signal }) => {
       try {
         const res = await authService.me(signal);
-        return res.data.data;
+        const userData = res.data.data;
+        if (userData?.sessionExpiresAt) {
+          localStorage.setItem(
+            SESSION_EXPIRES_AT_KEY,
+            userData.sessionExpiresAt,
+          );
+          const parsed = Date.parse(userData.sessionExpiresAt);
+          if (Number.isFinite(parsed)) {
+            setSessionExpiresAt(parsed);
+          }
+        }
+        return userData;
       } catch (err: any) {
         if (err?.name !== "CanceledError" && err?.code !== "ERR_CANCELED") {
-          localStorage.removeItem("token");
           setHasToken(false);
+          setSessionExpiresAt(null);
         }
         return null;
       }
     },
   });
+
+  // UI synchronization timer based on backend-issued sessionExpiresAt (never restarted on refresh)
+  useEffect(() => {
+    if (!hasToken || !sessionExpiresAt) return;
+
+    const checkExpiry = () => {
+      if (Date.now() >= sessionExpiresAt) {
+        triggerSessionExpiration();
+        return true;
+      }
+      return false;
+    };
+
+    if (checkExpiry()) return;
+
+    const remainingMs = sessionExpiresAt - Date.now();
+    // Cap timeout at max 32-bit signed int (~24.8 days); 24h is well within range
+    const delay = Math.min(remainingMs, 2147483647);
+    const timer = window.setTimeout(() => {
+      checkExpiry();
+    }, delay);
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        checkExpiry();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+    window.addEventListener("focus", handleVisibilityOrFocus);
+
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+    };
+  }, [hasToken, sessionExpiresAt]);
 
   const forgotPassword = async (email: string) => {
     const res = await authService.forgotPassword(email);
@@ -70,20 +170,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await authService.resetPassword({ email, otp, password });
   };
 
+  const applyAuthenticatedSession = (data: {
+    token: string;
+    refreshToken?: string;
+    sessionExpiresAt?: string;
+    user: AuthUser;
+  }) => {
+    queryClient.clear();
+    saveSessionTokens({
+      token: data.token,
+      refreshToken: data.refreshToken,
+      sessionExpiresAt: data.sessionExpiresAt,
+      broadcastType: "LOGIN",
+    });
+    setHasToken(true);
+    setSessionExpiresAt(
+      data.sessionExpiresAt ? Date.parse(data.sessionExpiresAt) : null,
+    );
+    queryClient.setQueryData(authQueryKeys.me, data.user);
+  };
+
   const login = async (email: string, password: string) => {
     const res = await authService.login({ email, password });
-    localStorage.setItem("token", res.data.data.token);
-    queryClient.clear();
-    setHasToken(true);
-    queryClient.setQueryData(authQueryKeys.me, res.data.data.user);
+    applyAuthenticatedSession(res.data.data);
   };
 
   const register = async (name: string, email: string, password: string) => {
     const res = await authService.register({ name, email, password });
-    localStorage.setItem("token", res.data.data.token);
-    queryClient.clear();
-    setHasToken(true);
-    queryClient.setQueryData(authQueryKeys.me, res.data.data.user);
+    applyAuthenticatedSession(res.data.data);
   };
 
   const sendRegistrationOtp = async (
@@ -97,10 +211,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const verifyRegistrationOtp = async (email: string, otp: string) => {
     const res = await authService.verifyOtp({ email, otp });
-    localStorage.setItem("token", res.data.data.token);
-    queryClient.clear();
-    setHasToken(true);
-    queryClient.setQueryData(authQueryKeys.me, res.data.data.user);
+    applyAuthenticatedSession(res.data.data);
     return res.data.data.user;
   };
 
@@ -110,10 +221,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = () => {
-    authService.logout().catch(() => {});
-    localStorage.removeItem("token");
+    const refreshToken = getStoredRefreshToken() || undefined;
+    authService.logout(refreshToken).catch(() => {});
     setHasToken(false);
-    queryClient.clear();
+    setSessionExpiresAt(null);
+    performLocalLogout({ broadcast: true, redirect: false });
   };
 
   return (
@@ -121,6 +233,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         isLoading: hasToken ? isLoading : false,
+        sessionExpiresAt,
         login,
         register,
         sendRegistrationOtp,

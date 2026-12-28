@@ -10,6 +10,8 @@ import { validate } from "@/middleware/validate.middleware";
 import { authenticate, AuthRequest } from "@/middleware/auth.middleware";
 import { sendSuccess, sendError, sendPaginated } from "@/utils/response";
 import { escapeRegex } from "@/utils/sanitize";
+import { enqueueWorkflowTrigger } from "@/utils/workflow-engine";
+import { recordAuditEvent } from "@/utils/audit-logger";
 import slugify from "slugify";
 import { v4 as uuidv4 } from "uuid";
 
@@ -103,6 +105,19 @@ router.post(
       const updatedForm = await Form.findById(form.id).populate(
         "currentVersionId",
       );
+      recordAuditEvent({
+        userId: req.user!.id,
+        actorEmail: req.user!.email,
+        tenantId: form.workspaceId || "default",
+        module: "forms",
+        action: "FORM_CREATED",
+        resource: "Form",
+        resourceId: form.id,
+        formId: form.id,
+        description: `Created form "${form.title}"`,
+        after: { title: form.title, category: form.category, status: form.status },
+        req,
+      }).catch(() => {});
       const formJson: any = updatedForm ? updatedForm.toJSON() : null;
       if (formJson && typeof formJson.currentVersionId === "object") {
         formJson.currentVersion = formJson.currentVersionId;
@@ -172,11 +187,37 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
         : [];
     const countMap = new Map(counts.map((c) => [c._id, c.count]));
 
-    const enrichedForms = forms.map((f: any) => ({
-      ...f,
-      id: String(f._id),
-      submissionCount: countMap.get(String(f._id)) || 0,
-    }));
+    const isApprover = ["SUPER_ADMIN", "ADMIN", "APPROVER"].includes(
+      req.user!.role,
+    );
+    const isAdminRole = ["SUPER_ADMIN", "ADMIN"].includes(req.user!.role);
+
+    const enrichedForms = forms.map((f: any) => {
+      const ownerId =
+        typeof f.createdBy === "object" && f.createdBy?._id
+          ? String(f.createdBy._id)
+          : String(f.createdBy);
+      const isOwnerOrAdmin = isAdminRole || ownerId === req.user!.id;
+      const canMutate = isOwnerOrAdmin && req.user!.role !== "VIEWER";
+
+      return {
+        ...f,
+        id: String(f._id),
+        submissionCount: countMap.get(String(f._id)) || 0,
+        availableActions: {
+          edit: canMutate,
+          design: canMutate,
+          preview: true,
+          share: canMutate && ["PUBLISHED", "ACTIVE"].includes(f.status),
+          viewSubmissions: isOwnerOrAdmin || isApprover,
+          duplicate: canMutate,
+          submitReview: canMutate && f.status === "DRAFT",
+          approve: isApprover && f.status === "UNDER_REVIEW",
+          archive: canMutate && f.status !== "ARCHIVED",
+          delete: canMutate,
+        },
+      };
+    });
 
     const total = await Form.countDocuments(query);
 
@@ -236,8 +277,40 @@ router.patch(
         return sendError(res, "Unauthorized to edit this form", 403);
       }
 
+      const beforeSnap = {
+        title: form.title,
+        description: form.description,
+        category: form.category,
+        status: form.status,
+      };
       Object.assign(form, req.body);
       await form.save();
+
+      recordAuditEvent({
+        userId: req.user!.id,
+        actorEmail: req.user!.email,
+        tenantId: form.workspaceId || "default",
+        module: "forms",
+        action: "FORM_UPDATED",
+        resource: "Form",
+        resourceId: form.id,
+        formId: form.id,
+        description: `Updated form "${form.title}"`,
+        before: beforeSnap,
+        after: {
+          title: form.title,
+          description: form.description,
+          category: form.category,
+          status: form.status,
+        },
+        req,
+      }).catch(() => {});
+
+      enqueueWorkflowTrigger({
+        form,
+        triggerType: "form_updated",
+        idempotencyKey: `form_updated_${form.id}_${Date.now()}`,
+      }).catch(() => {});
 
       return sendSuccess(res, form, "Form updated successfully");
     } catch (error) {

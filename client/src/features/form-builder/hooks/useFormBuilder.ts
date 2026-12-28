@@ -10,43 +10,16 @@ import type {
 } from "../types/schema";
 import { createFieldFromType } from "@/features/form-builder/utils/field-registry";
 
+import {
+  cloneFieldsForInsert,
+  moveFieldBetweenSections,
+  normalizeSchema,
+  type SaveStatus,
+} from "@/features/form-builder/utils/builderSchemaHelpers";
+
+export type { SaveStatus };
+
 const MAX_HISTORY = 50;
-
-export type SaveStatus = "idle" | "saving" | "saved" | "error";
-
-function normalizeSchema(raw: any, fallbackTitle: string): FormSchema {
-  const sections: FormSection[] =
-    Array.isArray(raw?.sections) && raw.sections.length > 0
-      ? raw.sections
-      : [
-          {
-            id: `sec_${nanoid(8)}`,
-            title: "General Information",
-            columns: 1,
-            fields: [],
-          },
-        ];
-
-  return {
-    id: raw?.id || `form_${nanoid(8)}`,
-    version: raw?.version || 1,
-    title: raw?.title || fallbackTitle || "Untitled Form",
-    description: raw?.description || "",
-    settings: {
-      submitButtonText: "Submit",
-      successMessage: "Thank you for your submission!",
-      formWidth: "md",
-      formLayout: "default",
-      theme: "default",
-      language: "en",
-      isMultiStep: false,
-      allowMultipleResponses: true,
-      ...(raw?.settings || {}),
-    },
-    sections,
-    logic: Array.isArray(raw?.logic) ? raw.logic : [],
-  };
-}
 
 export function useFormBuilder(
   initialRawSchema: any,
@@ -340,6 +313,32 @@ export function useFormBuilder(
     [commitSchema, selectedSectionId, addSection],
   );
 
+  const insertFields = useCallback(
+    (incomingFields: FormField[], sectionId?: string) => {
+      if (!incomingFields || incomingFields.length === 0) return [];
+      let inserted: FormField[] = [];
+      commitSchema((prev) => {
+        const targetSectionId =
+          sectionId || selectedSectionId || prev.sections[0]?.id;
+        inserted = cloneFieldsForInsert(prev.sections, incomingFields);
+        return {
+          ...prev,
+          sections: prev.sections.map((sec) =>
+            sec.id !== targetSectionId
+              ? sec
+              : { ...sec, fields: [...sec.fields, ...inserted] },
+          ),
+        };
+      });
+
+      if (inserted[0]) {
+        setSelectedFieldId(inserted[0].id);
+      }
+      return inserted;
+    },
+    [commitSchema, selectedSectionId],
+  );
+
   const updateField = useCallback(
     (fieldId: string, updates: Partial<FormField>) => {
       commitSchema((prev) => ({
@@ -479,42 +478,12 @@ export function useFormBuilder(
     (activeId: string, overId: string) => {
       if (activeId === overId) return;
       commitSchema((prev) => {
-        let sourceSecIdx = -1;
-        let sourceFieldIdx = -1;
-        let targetSecIdx = -1;
-        let targetFieldIdx = -1;
-
-        prev.sections.forEach((sec, sIdx) => {
-          const fIdx = sec.fields.findIndex((f) => f.id === activeId);
-          if (fIdx !== -1) {
-            sourceSecIdx = sIdx;
-            sourceFieldIdx = fIdx;
-          }
-          if (sec.id === overId) {
-            targetSecIdx = sIdx;
-            targetFieldIdx = sec.fields.length;
-          } else {
-            const oIdx = sec.fields.findIndex((f) => f.id === overId);
-            if (oIdx !== -1) {
-              targetSecIdx = sIdx;
-              targetFieldIdx = oIdx;
-            }
-          }
-        });
-
-        if (sourceSecIdx === -1 || targetSecIdx === -1) return prev;
-
-        const nextSections = prev.sections.map((s) => ({
-          ...s,
-          fields: [...s.fields],
-        }));
-        const [moved] = nextSections[sourceSecIdx].fields.splice(
-          sourceFieldIdx,
-          1,
+        const nextSections = moveFieldBetweenSections(
+          prev.sections,
+          activeId,
+          overId,
         );
-        nextSections[targetSecIdx].fields.splice(targetFieldIdx, 0, moved);
-
-        return { ...prev, sections: nextSections };
+        return nextSections ? { ...prev, sections: nextSections } : prev;
       });
     },
     [commitSchema],
@@ -554,6 +523,7 @@ export function useFormBuilder(
     updateSection,
     deleteSection,
     addField,
+    insertFields,
     updateField,
     deleteField,
     duplicateField,

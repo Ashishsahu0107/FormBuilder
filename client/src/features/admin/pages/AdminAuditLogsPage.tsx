@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AdminLayout } from "@/features/admin/components/AdminLayout";
+import { AdminTableSkeleton } from "@/features/admin/components/AdminSkeleton";
 import { adminService } from "@/features/admin/api/admin.service";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
@@ -19,8 +20,8 @@ export function AdminAuditLogsPage() {
     <AdminLayout title="Security Audit Logs">
       <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
         {isLoading ? (
-          <div className="p-8 text-center text-sm text-gray-400">
-            Loading audit logs...
+          <div className="p-4">
+            <AdminTableSkeleton columns={4} rows={6} />
           </div>
         ) : (
           <>

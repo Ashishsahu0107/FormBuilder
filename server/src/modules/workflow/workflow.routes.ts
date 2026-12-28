@@ -12,6 +12,7 @@ import {
 } from "@/middleware/auth.middleware";
 import { sendSuccess, sendError } from "@/utils/response";
 import { dispatchFormLifecycleWebhook } from "@/utils/automation-dispatcher";
+import { enqueueWorkflowTrigger } from "@/utils/workflow-engine";
 
 const router = Router({ mergeParams: true });
 
@@ -62,6 +63,11 @@ router.post(
         by: req.user!.id,
       });
       await logAction(form.id, "SUBMIT_REVIEW", req.user!.id);
+      enqueueWorkflowTrigger({
+        form,
+        triggerType: "approval_pending",
+        idempotencyKey: `approval_pending_${version.id}_${Date.now()}`,
+      }).catch(() => {});
 
       return sendSuccess(res, null, "Form submitted for review");
     } catch (error) {
@@ -100,6 +106,11 @@ router.post(
         by: req.user!.id,
       });
       await logAction(form.id, "APPROVE", req.user!.id, req.body?.comment);
+      enqueueWorkflowTrigger({
+        form,
+        triggerType: "form_approved",
+        idempotencyKey: `form_approved_${version.id}_${Date.now()}`,
+      }).catch(() => {});
 
       return sendSuccess(res, null, "Form approved");
     } catch (error) {
@@ -140,6 +151,11 @@ router.post(
         by: req.user!.id,
       });
       await logAction(form.id, "REJECT", req.user!.id, req.body.comment);
+      enqueueWorkflowTrigger({
+        form,
+        triggerType: "form_rejected",
+        idempotencyKey: `form_rejected_${version.id}_${Date.now()}`,
+      }).catch(() => {});
 
       return sendSuccess(res, null, "Form rejected");
     } catch (error) {

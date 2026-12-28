@@ -1,15 +1,19 @@
 import { Router, Response } from "express";
 import { Parser } from "json2csv";
 import * as XLSX from "xlsx";
-import PDFDocument from "pdfkit";
-import { v4 as uuidv4 } from "uuid";
 import { Form } from "@/models/Form.model";
 import { FormVersion } from "@/models/FormVersion.model";
+import { PrintHistory } from "@/models/PrintHistory.model";
 import { authenticate, AuthRequest } from "@/middleware/auth.middleware";
 import { Submission } from "@/models/Submission.model";
 import { sendSuccess, sendError, sendPaginated } from "@/utils/response";
 import { escapeRegex, sanitizeSpreadsheetCell } from "@/utils/sanitize";
-import { dispatchWebhooksInBackground } from "@/utils/automation-dispatcher";
+import { recordAuditEvent } from "@/utils/audit-logger";
+import {
+  generateBulkSubmissionsPdfBuffer,
+  mergePrintSettings,
+} from "@/modules/print/print.service";
+import itemRoutes from "./submissions.item.routes";
 
 const router = Router({ mergeParams: true });
 
@@ -171,6 +175,19 @@ router.get("/export", authenticate, async (req: AuthRequest, res: Response) => {
       return sendError(res, "No submissions to export", 404);
     }
 
+    recordAuditEvent({
+      userId: req.user!.id,
+      actorEmail: req.user!.email,
+      tenantId: form.workspaceId || "default",
+      module: "data_transfer",
+      action: "SUBMISSIONS_EXPORTED",
+      resource: "Submission",
+      formId: form.id,
+      description: `Exported ${submissions.length} submissions as ${String(format).toUpperCase()}`,
+      details: { format, count: submissions.length },
+      req,
+    }).catch(() => {});
+
     // Map field IDs to human-readable labels from current version
     const version = form.currentVersionId
       ? await FormVersion.findById(form.currentVersionId).lean()
@@ -200,7 +217,13 @@ router.get("/export", authenticate, async (req: AuthRequest, res: Response) => {
           if (selectedCols && !selectedCols.includes(key)) return;
           const label = fieldLabelMap.get(key) || key;
           if (Array.isArray(value)) {
-            row[label] = value.join(", ");
+            row[label] = value
+              .map((item) =>
+                typeof item === "object" && item !== null
+                  ? JSON.stringify(item)
+                  : String(item ?? ""),
+              )
+              .join(" | ");
           } else if (typeof value === "object" && value !== null) {
             const vObj = value as Record<string, unknown>;
             row[label] = vObj.name
@@ -239,28 +262,51 @@ router.get("/export", authenticate, async (req: AuthRequest, res: Response) => {
     }
 
     if (format === "pdf") {
-      res.header("Content-Type", "application/pdf");
-      res.attachment(`submissions-${form.slug}.pdf`);
-      const doc = new PDFDocument({ margin: 40 });
-      doc.pipe(res);
-      doc.fontSize(18).text(`${form.title} — Responses`, { underline: true });
-      doc.moveDown(0.5);
-      doc.fontSize(10).text(`Exported: ${new Date().toLocaleString()}`);
-      doc.moveDown();
+      if (!version?.schema) {
+        return sendError(res, "Form version schema not found", 404);
+      }
+      const printSettings = mergePrintSettings(form.printSettings);
+      const items = submissions.slice(0, 100).map((sub: any) => ({
+        formTitle: form.title,
+        formDescription: form.description,
+        schema: version.schema,
+        mode: "filled" as const,
+        answers: (sub.data as Record<string, unknown>) || {},
+        submissionMeta: {
+          id: String(sub._id),
+          submittedAt: sub.submittedAt || sub.createdAt,
+          respondentEmail: sub.respondent?.email,
+          respondentName: sub.respondent?.name,
+        },
+      }));
 
-      flattenedData.forEach((row, idx) => {
-        doc.fontSize(12).text(`#${idx + 1} — ${row.Reference} (${row.Status})`);
-        doc.fontSize(9).fillColor("#555555").text(`Submitted: ${row.SubmittedAt}`);
-        doc.fillColor("#000000");
-        Object.entries(row).forEach(([k, v]) => {
-          if (["Reference", "SubmittedAt", "Status"].includes(k)) return;
-          doc.fontSize(10).text(`  • ${k}: ${String(v ?? "")}`);
-        });
-        doc.moveDown(0.8);
+      const { buffer, pageCount } = await generateBulkSubmissionsPdfBuffer({
+        items,
+        printSettings,
+        documentTitle: `${form.title} — Submissions`,
       });
 
-      doc.end();
-      return;
+      await PrintHistory.create({
+        formId: String(form._id),
+        formTitle: form.title,
+        workspaceId: form.workspaceId || "default",
+        userId: req.user!.id,
+        userName: req.user!.email,
+        action: "pdf_export",
+        mode: "filled",
+        paperSize: printSettings.paperSize,
+        layoutType: `${printSettings.printTheme || "Standard"} (Bulk x${items.length})`,
+        copies: items.length,
+        pageCount,
+      });
+
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="submissions-${form.slug}.pdf"`,
+      );
+      res.setHeader("Content-Length", buffer.length);
+      return res.send(buffer);
     }
 
     // Default: CSV
@@ -370,154 +416,6 @@ router.post("/bulk", authenticate, async (req: AuthRequest, res: Response) => {
   }
 });
 
-// GET /api/forms/:id/submissions/:subId
-router.get("/:subId", authenticate, async (req: AuthRequest, res: Response) => {
-  try {
-    const formId = req.params.id as string;
-    const form = await verifyFormAccess(formId, req.user!.id, req.user!.role);
-    if (!form) return sendError(res, "Form not found or access denied", 404);
-
-    const submission = await Submission.findOne({
-      _id: req.params.subId as string,
-      formId: form.id,
-    });
-    if (!submission) return sendError(res, "Submission not found", 404);
-
-    // Find prev/next submission IDs
-    const [prevDoc, nextDoc] = await Promise.all([
-      Submission.findOne({
-        formId: form.id,
-        createdAt: { $gt: submission.createdAt },
-      })
-        .sort({ createdAt: 1 })
-        .select("_id")
-        .lean(),
-      Submission.findOne({
-        formId: form.id,
-        createdAt: { $lt: submission.createdAt },
-      })
-        .sort({ createdAt: -1 })
-        .select("_id")
-        .lean(),
-    ]);
-
-    return sendSuccess(res, {
-      submission,
-      prevId: prevDoc ? String(prevDoc._id) : null,
-      nextId: nextDoc ? String(nextDoc._id) : null,
-    });
-  } catch (error) {
-    console.error("Fetch submission error:", error);
-    return sendError(res, "Failed to fetch submission");
-  }
-});
-
-// PATCH /api/forms/:id/submissions/:subId
-router.patch(
-  "/:subId",
-  authenticate,
-  async (req: AuthRequest, res: Response) => {
-    try {
-      const formId = req.params.id as string;
-      const form = await verifyFormAccess(formId, req.user!.id, req.user!.role);
-      if (!form) return sendError(res, "Form not found or access denied", 404);
-
-      const allowed: Record<string, unknown> = {};
-      if (
-        ["pending", "reviewed", "approved", "rejected"].includes(
-          req.body.status,
-        )
-      ) {
-        allowed.status = req.body.status;
-      }
-      if (typeof req.body.isRead === "boolean") allowed.isRead = req.body.isRead;
-      if (typeof req.body.isStarred === "boolean") {
-        allowed.isStarred = req.body.isStarred;
-      }
-      if (typeof req.body.isArchived === "boolean") {
-        allowed.isArchived = req.body.isArchived;
-      }
-
-      const updated = await Submission.findOneAndUpdate(
-        { _id: req.params.subId as string, formId: form.id },
-        { $set: allowed },
-        { new: true },
-      );
-      if (!updated) return sendError(res, "Submission not found", 404);
-
-      dispatchWebhooksInBackground(form, updated, "form.submission.updated");
-      return sendSuccess(res, updated, "Submission updated");
-    } catch (error) {
-      console.error("Update submission error:", error);
-      return sendError(res, "Failed to update submission");
-    }
-  },
-);
-
-// POST /api/forms/:id/submissions/:subId/notes
-router.post(
-  "/:subId/notes",
-  authenticate,
-  async (req: AuthRequest, res: Response) => {
-    try {
-      const formId = req.params.id as string;
-      const form = await verifyFormAccess(formId, req.user!.id, req.user!.role);
-      if (!form) return sendError(res, "Form not found or access denied", 404);
-
-      const text = String(req.body.text || "").trim();
-      if (!text) return sendError(res, "Note text is required", 400);
-
-      const note = {
-        id: uuidv4(),
-        text: text.slice(0, 2000),
-        authorId: req.user!.id,
-        authorName: req.user!.email,
-        createdAt: new Date(),
-      };
-
-      const updated = await Submission.findOneAndUpdate(
-        { _id: req.params.subId as string, formId: form.id },
-        { $push: { notes: note } },
-        { new: true },
-      );
-      if (!updated) return sendError(res, "Submission not found", 404);
-
-      return sendSuccess(res, updated, "Note added");
-    } catch (error) {
-      console.error("Add note error:", error);
-      return sendError(res, "Failed to add note");
-    }
-  },
-);
-
-// DELETE /api/forms/:id/submissions/:subId
-router.delete(
-  "/:subId",
-  authenticate,
-  async (req: AuthRequest, res: Response) => {
-    try {
-      const formId = req.params.id as string;
-      const form = await verifyFormAccess(formId, req.user!.id, req.user!.role);
-      if (!form) return sendError(res, "Form not found or access denied", 404);
-
-      const deleted = await Submission.findOneAndDelete({
-        _id: req.params.subId as string,
-        formId: form.id,
-      });
-      if (!deleted) return sendError(res, "Submission not found", 404);
-
-      await Form.updateOne(
-        { _id: form.id, responseCount: { $gt: 0 } },
-        { $inc: { responseCount: -1 } },
-      );
-
-      dispatchWebhooksInBackground(form, deleted, "form.submission.deleted");
-      return sendSuccess(res, null, "Submission deleted");
-    } catch (error) {
-      console.error("Delete submission error:", error);
-      return sendError(res, "Failed to delete submission");
-    }
-  },
-);
+router.use(itemRoutes);
 
 export default router;

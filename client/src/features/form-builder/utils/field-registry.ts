@@ -27,6 +27,7 @@ import {
   Video,
   Scissors,
   Layers,
+  Table2,
   type LucideIcon,
 } from "lucide-react";
 import { nanoid } from "nanoid";
@@ -303,6 +304,58 @@ export const FIELD_REGISTRY: FieldDefinition[] = [
     description: "Composite street, city, state, postal code",
     defaultConfig: {
       label: "Address",
+    },
+  },
+  {
+    type: "table",
+    label: "Table",
+    category: "Advanced",
+    icon: Table2,
+    description: "Configurable multi-column data table",
+    defaultConfig: {
+      label: "Data Table",
+      description: "Fill in the rows below.",
+      tableConfig: {
+        columns: [
+          {
+            id: "col_1",
+            name: "col_1",
+            label: "Item / Description",
+            type: "text",
+            width: "40%",
+            required: true,
+            placeholder: "Enter item...",
+          },
+          {
+            id: "col_2",
+            name: "col_2",
+            label: "Quantity",
+            type: "number",
+            width: "25%",
+            required: false,
+            placeholder: "0",
+          },
+          {
+            id: "col_3",
+            name: "col_3",
+            label: "Email / Contact",
+            type: "email",
+            width: "35%",
+            required: false,
+            placeholder: "name@example.com",
+          },
+        ],
+        rowMode: "dynamic",
+        fixedRows: 3,
+        minRows: 1,
+        maxRows: 20,
+        showHeader: true,
+        bordered: true,
+        alignment: "left",
+        cellPadding: "normal",
+        rowHeight: 38,
+        addButtonText: "Add Row",
+      },
     },
   },
 

@@ -1,5 +1,6 @@
 import type { FormField, FormSchema, FormSection } from "../types/schema";
 import type { PrintFieldConfig, PrintSettings } from "../types/print";
+import { resolveEffectivePrintConfig } from "../utils/display-settings";
 import {
   getPaperDimensionsPx,
   toPx,
@@ -44,6 +45,23 @@ export function estimateFieldHeightPx(
   const lineH = cfg.lineSpacing || 22;
   const labelH = cfg.labelPosition === "left" ? 8 : 24;
   const answerSpace = cfg.answerSpace ?? 8;
+
+  if (field.type === "table") {
+    const tCfg = field.tableConfig;
+    const rawRows = Array.isArray(answers[field.id])
+      ? (answers[field.id] as unknown[]).length
+      : 0;
+    const rows =
+      mode === "filled" && rawRows > 0
+        ? rawRows
+        : cfg.tableRows ||
+          (tCfg?.rowMode === "fixed"
+            ? tCfg.fixedRows || 3
+            : Math.max(tCfg?.minRows || 3, 3));
+    const rowH = cfg.height || tCfg?.rowHeight || 28;
+    const headerH = tCfg?.showHeader === false ? 0 : 28;
+    return labelH + headerH + rows * rowH + answerSpace + 12;
+  }
 
   if (
     (field.type === "radio" ||
@@ -143,10 +161,11 @@ export function paginateFormForPrint(
     let rowMaxHeight = 0;
 
     for (const field of section.fields || []) {
-      const cfg: PrintFieldConfig = {
-        ...settings.defaultFieldStyle,
-        ...(settings.fields?.[field.id] || {}),
-      };
+      const cfg: PrintFieldConfig = resolveEffectivePrintConfig(
+        field,
+        settings.fields?.[field.id],
+        settings.defaultFieldStyle,
+      );
 
       if (cfg.hideInPrint) continue;
 

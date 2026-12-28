@@ -1,7 +1,7 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import api from "@/shared/api/client";
+import { publicService } from "../api/public.service";
 import { FormRenderer } from "@/features/form-builder/components/FormRenderer";
 import { mergeThemeConfig } from "@/features/form-builder/utils/themes";
 import {
@@ -9,6 +9,7 @@ import {
   getFormWidthClass,
 } from "@/features/form-builder/utils/theme-tokens";
 import { Button } from "@/shared/components/ui/button";
+import { Skeleton } from "@/shared/components/ui/skeleton";
 import { Input } from "@/shared/components/ui/input";
 import {
   cacheFormSchema,
@@ -40,6 +41,18 @@ export function PublicFormPage() {
     Record<string, unknown> | undefined
   >(undefined);
   const [draftInitialStep, setDraftInitialStep] = useState<number>(0);
+  const startedAtRef = useRef<number>(0);
+  const sessionIdRef = useRef<string>("");
+
+  useEffect(() => {
+    startedAtRef.current = Date.now();
+    if (!sessionIdRef.current) {
+      sessionIdRef.current =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `session_${Date.now().toString(36)}`;
+    }
+  }, [slug]);
 
   const loadForm = useCallback(
     async (tokenOverride?: string) => {
@@ -47,14 +60,11 @@ export function PublicFormPage() {
       setLoading(true);
       setError("");
       try {
-        const res = await api.get(
-          `/public/forms/${slug}${qrParam ? `?qr=${encodeURIComponent(qrParam)}` : ""}`,
-          {
-            headers: tokenOverride
-              ? { "x-form-access-token": tokenOverride }
-              : undefined,
-          },
-        );
+        const res = await publicService.getForm(slug, {
+          qr: qrParam,
+          sessionId: sessionIdRef.current,
+          accessToken: tokenOverride,
+        });
         const data: any = res.data.data;
         setSchema(data.schema);
         setFormMeta(data.form);
@@ -74,9 +84,7 @@ export function PublicFormPage() {
 
         if (draftTokenParam) {
           try {
-            const draftRes = await api.get(
-              `/public/forms/${slug}/draft/${draftTokenParam}`,
-            );
+            const draftRes = await publicService.getDraft(slug, draftTokenParam);
             setDraftInitialValues(draftRes.data.data.values);
             setDraftInitialStep(draftRes.data.data.currentStep || 0);
             toast.success("Restored your saved progress");
@@ -121,9 +129,7 @@ export function PublicFormPage() {
     e.preventDefault();
     if (!slug) return;
     try {
-      const res = await api.post(`/public/forms/${slug}/verify-password`, {
-        password: passwordInput,
-      });
+      const res = await publicService.verifyPassword(slug, passwordInput);
       const tok = res.data.data.accessToken;
       setAccessToken(tok);
       await loadForm(tok);
@@ -138,7 +144,7 @@ export function PublicFormPage() {
   ): Promise<string | null> => {
     if (!slug) return null;
     try {
-      const res = await api.post(`/public/forms/${slug}/draft`, {
+      const res = await publicService.saveDraft(slug, {
         values,
         currentStep,
         token: draftTokenParam || undefined,
@@ -176,19 +182,20 @@ export function PublicFormPage() {
     }
 
     try {
-      const res: any = await api.post(
-        `/public/forms/${slug}/submit`,
+      const res: any = await publicService.submitForm(
+        slug,
         {
           values,
           captchaToken: extra?.captchaToken,
           _hp_field: extra?._hp_field,
           draftToken: draftTokenParam || undefined,
+          sessionId: sessionIdRef.current,
+          durationMs:
+            startedAtRef.current > 0
+              ? Math.max(0, Date.now() - startedAtRef.current)
+              : undefined,
         },
-        {
-          headers: accessToken
-            ? { "x-form-access-token": accessToken }
-            : undefined,
-        },
+        accessToken,
       );
       setReferenceNumber(res.data?.data?.referenceNumber || null);
       if (schema?.settings?.redirectUrl) {
@@ -207,8 +214,20 @@ export function PublicFormPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50">
-        <div className="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen bg-gray-50 py-10 px-4 flex justify-center">
+        <div className="w-full max-w-2xl bg-white rounded-2xl border border-gray-200 shadow-xs p-8 space-y-6 h-fit">
+          <div className="space-y-2 border-b border-gray-100 pb-4">
+            <Skeleton className="h-7 w-64" />
+            <Skeleton className="h-4 w-80 max-w-full" />
+          </div>
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="space-y-2">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-10 w-full rounded-lg" />
+            </div>
+          ))}
+          <Skeleton className="h-10 w-36 rounded-lg" />
+        </div>
       </div>
     );
   }

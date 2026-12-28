@@ -2,20 +2,21 @@ import { Router, Response } from "express";
 import { Form } from "@/models/Form.model";
 import { FormVersion } from "@/models/FormVersion.model";
 import { Submission } from "@/models/Submission.model";
-import { PrintTemplate } from "@/models/PrintTemplate.model";
 import { PrintHistory } from "@/models/PrintHistory.model";
 import { authenticate, AuthRequest } from "@/middleware/auth.middleware";
 import { sendSuccess, sendError } from "@/utils/response";
 import {
   printSettingsSchema,
   pdfExportBodySchema,
-  printTemplateCreateSchema,
+  bulkPdfExportBodySchema,
 } from "./print.schema";
 import {
   mergePrintSettings,
   computePaginatedLayout,
   generateFormPdfBuffer,
+  generateBulkSubmissionsPdfBuffer,
 } from "./print.service";
+import printTemplatesRoutes from "./print.templates.routes";
 
 const router = Router();
 
@@ -355,40 +356,9 @@ router.post(
   },
 );
 
-// --- GET /api/forms/:id/print-templates ---
-router.get(
-  "/:id/print-templates",
-  authenticate,
-  async (req: AuthRequest, res: Response) => {
-    try {
-      const access = await authorizeFormAccess(req, String(req.params.id));
-      if ("error" in access) {
-        return sendError(res, access.error, access.status);
-      }
-
-      const templates = await PrintTemplate.find({
-        $or: [
-          { workspaceId: access.form.workspaceId || "default" },
-          { isPublic: true },
-        ],
-      })
-        .sort({ updatedAt: -1 })
-        .lean();
-
-      return sendSuccess(
-        res,
-        templates.map((t: any) => ({ ...t, id: String(t._id) })),
-      );
-    } catch (error) {
-      console.error("[GET /forms/:id/print-templates]", error);
-      return sendError(res, "Failed to load print templates");
-    }
-  },
-);
-
-// --- POST /api/forms/:id/print-templates ---
+// --- POST /api/forms/:id/pdf/export-bulk ---
 router.post(
-  "/:id/print-templates",
+  "/:id/pdf/export-bulk",
   authenticate,
   async (req: AuthRequest, res: Response) => {
     try {
@@ -397,122 +367,122 @@ router.post(
         return sendError(res, access.error, access.status);
       }
 
-      const parsed = printTemplateCreateSchema.safeParse(req.body || {});
+      const parsed = bulkPdfExportBodySchema.safeParse(req.body || {});
       if (!parsed.success) {
         return sendError(
           res,
-          parsed.error.issues[0]?.message || "Invalid print template payload",
+          parsed.error.issues[0]?.message || "Invalid bulk PDF export request",
           400,
         );
       }
 
-      const template = await PrintTemplate.create({
-        ...parsed.data,
-        formId: String(access.form._id),
+      const { submissionIds, includeRespondentInfo } = parsed.data;
+      const query: Record<string, unknown> = {
+        formId: access.form._id,
         workspaceId: access.form.workspaceId || "default",
-        createdBy: req.user!.id,
-      });
-
-      return sendSuccess(res, template, "Print template saved", 201);
-    } catch (error) {
-      console.error("[POST /forms/:id/print-templates]", error);
-      return sendError(res, "Failed to create print template");
-    }
-  },
-);
-
-// --- PATCH /api/forms/:id/print-templates/:templateId ---
-router.patch(
-  "/:id/print-templates/:templateId",
-  authenticate,
-  async (req: AuthRequest, res: Response) => {
-    try {
-      const access = await authorizeFormAccess(req, String(req.params.id));
-      if ("error" in access) {
-        return sendError(res, access.error, access.status);
+        deletedAt: null,
+      };
+      if (submissionIds && submissionIds.length > 0) {
+        query._id = { $in: submissionIds };
       }
 
-      const template = await PrintTemplate.findOne({
-        _id: req.params.templateId,
-        workspaceId: access.form.workspaceId || "default",
-      });
-      if (!template) {
-        return sendError(res, "Print template not found", 404);
-      }
-
-      if (req.body?.name) template.name = String(req.body.name);
-      if (req.body?.description !== undefined) {
-        template.description = String(req.body.description);
-      }
-      if (req.body?.category) template.category = String(req.body.category);
-      if (req.body?.printSettings) {
-        template.printSettings = req.body.printSettings;
-        template.markModified("printSettings");
-      }
-
-      await template.save();
-      return sendSuccess(res, template, "Print template updated");
-    } catch (error) {
-      console.error("[PATCH /forms/:id/print-templates/:templateId]", error);
-      return sendError(res, "Failed to update print template");
-    }
-  },
-);
-
-// --- DELETE /api/forms/:id/print-templates/:templateId ---
-router.delete(
-  "/:id/print-templates/:templateId",
-  authenticate,
-  async (req: AuthRequest, res: Response) => {
-    try {
-      const access = await authorizeFormAccess(req, String(req.params.id));
-      if ("error" in access) {
-        return sendError(res, access.error, access.status);
-      }
-
-      const deleted = await PrintTemplate.findOneAndDelete({
-        _id: req.params.templateId,
-        workspaceId: access.form.workspaceId || "default",
-      });
-      if (!deleted) {
-        return sendError(res, "Print template not found", 404);
-      }
-
-      return sendSuccess(res, { id: req.params.templateId }, "Template deleted");
-    } catch (error) {
-      console.error("[DELETE /forms/:id/print-templates/:templateId]", error);
-      return sendError(res, "Failed to delete print template");
-    }
-  },
-);
-
-// --- GET /api/forms/:id/print-history ---
-router.get(
-  "/:id/print-history",
-  authenticate,
-  async (req: AuthRequest, res: Response) => {
-    try {
-      const access = await authorizeFormAccess(req, String(req.params.id));
-      if ("error" in access) {
-        return sendError(res, access.error, access.status);
-      }
-
-      const history = await PrintHistory.find({
-        formId: String(access.form._id),
-      })
+      const submissions = await Submission.find(query)
         .sort({ createdAt: -1 })
-        .limit(30)
+        .limit(100)
         .lean();
 
-      return sendSuccess(
-        res,
-        history.map((h: any) => ({ ...h, id: String(h._id) })),
+      if (submissions.length === 0) {
+        return sendError(res, "No submissions found to export", 404);
+      }
+
+      const versionCache = new Map<string, any>();
+      const fallbackVersion = access.form.currentVersionId
+        ? await FormVersion.findById(access.form.currentVersionId).lean()
+        : null;
+      if (fallbackVersion) {
+        versionCache.set(String(fallbackVersion._id), fallbackVersion);
+      }
+
+      const items = [];
+      for (const sub of submissions) {
+        const vId = sub.formVersionId
+          ? String(sub.formVersionId)
+          : fallbackVersion
+            ? String(fallbackVersion._id)
+            : "";
+        let ver = vId ? versionCache.get(vId) : null;
+        if (!ver && vId) {
+          ver = await FormVersion.findById(vId).lean();
+          if (ver) versionCache.set(vId, ver);
+        }
+        if (!ver?.schema) continue;
+
+        items.push({
+          formTitle: access.form.title,
+          formDescription: access.form.description,
+          schema: ver.schema,
+          mode: "filled" as const,
+          answers: (sub.data as Record<string, unknown>) || {},
+          submissionMeta: includeRespondentInfo
+            ? {
+                id: String(sub._id),
+                submittedAt: sub.submittedAt || sub.createdAt,
+                respondentEmail: (sub as any).respondent?.email,
+                respondentName: (sub as any).respondent?.name,
+              }
+            : undefined,
+        });
+      }
+
+      if (items.length === 0) {
+        return sendError(res, "Form version schema not found", 404);
+      }
+
+      const effectiveSettings = mergePrintSettings({
+        ...(access.form.printSettings || {}),
+        ...(parsed.data.printSettings || {}),
+      });
+
+      const { buffer, pageCount } = await generateBulkSubmissionsPdfBuffer({
+        items,
+        printSettings: effectiveSettings,
+        documentTitle: `${access.form.title} — Submissions`,
+      });
+
+      await PrintHistory.create({
+        formId: String(access.form._id),
+        formTitle: access.form.title,
+        workspaceId: access.form.workspaceId || "default",
+        userId: req.user!.id,
+        userName: req.user!.email,
+        action: "pdf_export",
+        mode: "filled",
+        paperSize: effectiveSettings.paperSize,
+        layoutType: `${effectiveSettings.printTheme || "Standard"} (Bulk x${items.length})`,
+        copies: items.length,
+        pageCount,
+      });
+
+      const safeTitle = (access.form.slug || "form").replace(
+        /[^a-zA-Z0-9_-]/g,
+        "_",
       );
+      const filename = `${safeTitle}-submissions-bulk.pdf`;
+
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="${filename}"`,
+      );
+      res.setHeader("Content-Length", buffer.length);
+      return res.send(buffer);
     } catch (error) {
-      console.error("[GET /forms/:id/print-history]", error);
-      return sendError(res, "Failed to load print history");
+      console.error("[POST /forms/:id/pdf/export-bulk]", error);
+      return sendError(res, "Failed to generate bulk PDF");
     }
   },
 );
+
+router.use(printTemplatesRoutes);
 
 export default router;

@@ -22,6 +22,12 @@ import {
   ArrowRight,
   Pencil,
   Check,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  Magnet,
+  Boxes,
+  X,
 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import {
@@ -93,9 +99,11 @@ interface SortableFieldCardProps {
   sectionCols: number;
   gridRef: React.RefObject<HTMLDivElement | null>;
   isSelected: boolean;
+  isMultiSelected?: boolean;
   isFirst: boolean;
   isLast: boolean;
   onSelect: () => void;
+  onToggleMultiSelect?: () => void;
   onDuplicate: () => void;
   onCopy: () => void;
   onDelete: () => void;
@@ -104,43 +112,16 @@ interface SortableFieldCardProps {
   onResizeLayout: (layout: FormField["layout"]) => void;
 }
 
-function getWidthSpanClass(layout?: FormField["layout"], columns = 1) {
-  if (columns <= 1) return "col-span-full";
-  if (layout?.colSpan) {
-    const span = Math.min(columns, Math.max(1, layout.colSpan));
-    if (span >= columns) return "col-span-full";
-    if (span === 3) return "col-span-1 md:col-span-3";
-    if (span === 2) return "col-span-1 md:col-span-2";
-    return "col-span-1";
-  }
-  const width = layout?.width;
-  if (width === "full") return "col-span-full";
-  if (width === "half") {
-    return columns >= 3 ? "col-span-1 md:col-span-2" : "col-span-1";
-  }
-  if (width === "third" || width === "quarter") return "col-span-1";
-  return "col-span-1";
-}
-
-function mapColSpanToWidth(
-  colSpan: number,
-  cols: number,
-): "full" | "half" | "third" | "quarter" {
-  if (colSpan >= cols) return "full";
-  const ratio = colSpan / cols;
-  if (ratio >= 0.5) return "half";
-  if (cols === 3) return "third";
-  return "quarter";
-}
-
 function SortableFieldCard({
   field,
   sectionCols,
   gridRef,
   isSelected,
+  isMultiSelected = false,
   isFirst,
   isLast,
   onSelect,
+  onToggleMultiSelect,
   onDuplicate,
   onCopy,
   onDelete,
@@ -273,26 +254,16 @@ function SortableFieldCard({
       };
 
       if (affectsHorizontal) {
-        if (sectionCols > 1) {
-          const snappedCols = Math.max(
-            1,
-            Math.min(
-              sectionCols,
-              Math.round((latestWidth / gridWidth) * sectionCols),
-            ),
-          );
-          nextLayout.colSpan = snappedCols;
-          nextLayout.width = mapColSpanToWidth(snappedCols, sectionCols);
-          nextLayout.customWidth = undefined;
-        } else {
-          const pct = Math.max(
-            20,
-            Math.min(100, Math.round((latestWidth / gridWidth) * 100)),
-          );
-          nextLayout.customWidth = pct >= 96 ? undefined : pct;
-          nextLayout.width = pct >= 96 ? "full" : pct <= 35 ? "third" : "half";
-          nextLayout.colSpan = undefined;
-        }
+        const currentX = field.layout?.xPct ?? 0;
+        const maxAllowedW = Math.max(20, 100 - currentX);
+        const pct = Math.max(
+          20,
+          Math.min(maxAllowedW, Math.round((latestWidth / gridWidth) * 100)),
+        );
+        nextLayout.widthPct = pct;
+        nextLayout.customWidth = pct >= 96 ? undefined : pct;
+        nextLayout.width = pct >= 96 ? "full" : pct <= 35 ? "third" : "half";
+        nextLayout.colSpan = undefined;
       }
 
       if (affectsVertical) {
@@ -307,15 +278,43 @@ function SortableFieldCard({
     window.addEventListener("pointerup", onPointerUp);
   };
 
+  const effectiveWidthPct =
+    field.layout?.widthPct ??
+    field.layout?.customWidth ??
+    (field.liveDisplay?.width === "half"
+      ? 50
+      : field.liveDisplay?.width === "third"
+        ? 33
+        : 100);
+  const clampedWidthPct = Math.max(20, Math.min(100, effectiveWidthPct));
+  const clampedXPct = Math.max(
+    0,
+    Math.min(100 - clampedWidthPct, field.layout?.xPct ?? 0),
+  );
+
+  const alignField = (pos: "left" | "center" | "right") => {
+    const nextW = clampedWidthPct;
+    const nextX =
+      pos === "left"
+        ? 0
+        : pos === "center"
+          ? Math.max(0, Math.round((100 - nextW) / 2))
+          : Math.max(0, 100 - nextW);
+    onResizeLayout({
+      ...field.layout,
+      widthPct: nextW,
+      xPct: nextX,
+    });
+  };
+
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition: liveResize ? "none" : transition,
     width: liveResize?.width
       ? `${liveResize.width}px`
-      : field.layout?.customWidth && sectionCols <= 1
-        ? `${field.layout.customWidth}%`
-        : undefined,
-    maxWidth: liveResize?.width ? "none" : "100%",
+      : `${clampedWidthPct}%`,
+    marginLeft: liveResize?.width ? undefined : `${clampedXPct}%`,
+    maxWidth: "100%",
     minHeight: liveResize?.minHeight
       ? `${liveResize.minHeight}px`
       : field.layout?.minHeight
@@ -330,16 +329,40 @@ function SortableFieldCard({
       style={style}
       onClick={(e) => {
         e.stopPropagation();
+        if ((e.ctrlKey || e.metaKey) && onToggleMultiSelect) {
+          onToggleMultiSelect();
+          return;
+        }
         onSelect();
       }}
       className={`group relative rounded-lg border bg-white p-3.5 transition-all cursor-pointer ${
         isDragging ? "opacity-40 shadow-lg ring-2 ring-blue-400" : ""
       } ${isOver && !isDragging ? "border-t-4 border-t-blue-500" : ""} ${
-        isSelected
-          ? "border-blue-500 ring-2 ring-blue-100 shadow-sm"
-          : "border-gray-200 hover:border-gray-300"
+        isMultiSelected
+          ? "border-indigo-500 ring-2 ring-indigo-200 bg-indigo-50/20 shadow-sm"
+          : isSelected
+            ? "border-blue-500 ring-2 ring-blue-100 shadow-sm"
+            : "border-gray-200 hover:border-gray-300"
       }`}
     >
+      {/* Multi-select checkbox */}
+      {onToggleMultiSelect && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleMultiSelect();
+          }}
+          title="Select for Field Group (or Ctrl/Cmd+Click)"
+          className={`absolute -top-2.5 left-3 w-5 h-5 rounded border flex items-center justify-center z-10 transition-all ${
+            isMultiSelected
+              ? "bg-indigo-600 border-indigo-600 text-white opacity-100 shadow-xs"
+              : "bg-white border-gray-300 text-transparent opacity-0 group-hover:opacity-100 hover:border-indigo-400"
+          }`}
+        >
+          <Check className="w-3 h-3" />
+        </button>
+      )}
       {/* 8-point Resize Handles when selected */}
       {isSelected &&
         RESIZE_HANDLES.map((h) => (
@@ -404,6 +427,42 @@ function SortableFieldCard({
           type="button"
           onClick={(e) => {
             e.stopPropagation();
+            alignField("left");
+          }}
+          title="Align Left"
+          className={`p-1 hover:text-blue-600 ${
+            clampedXPct === 0 ? "text-blue-600" : "text-gray-400"
+          }`}
+        >
+          <AlignLeft className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            alignField("center");
+          }}
+          title="Align Center"
+          className="p-1 text-gray-400 hover:text-blue-600"
+        >
+          <AlignCenter className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            alignField("right");
+          }}
+          title="Align Right"
+          className="p-1 text-gray-400 hover:text-blue-600"
+        >
+          <AlignRight className="w-3.5 h-3.5" />
+        </button>
+        <div className="w-px h-3.5 bg-gray-200 mx-0.5" />
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
             onCopy();
           }}
           title="Copy (Ctrl+C)"
@@ -447,11 +506,13 @@ interface DroppableSectionProps {
   section: FormSection;
   isSelected: boolean;
   selectedFieldId: string | null;
+  selectedFieldIds?: string[];
   canDelete: boolean;
   hasCopiedField: boolean;
   onSelectSection: () => void;
   onDeleteSection: () => void;
   onSelectField: (fieldId: string) => void;
+  onToggleMultiSelectField?: (fieldId: string) => void;
   onDuplicateField: (fieldId: string) => void;
   onCopyField: (fieldId: string) => void;
   onPasteField: () => void;
@@ -464,11 +525,13 @@ function DroppableSection({
   section,
   isSelected,
   selectedFieldId,
+  selectedFieldIds = [],
   canDelete,
   hasCopiedField,
   onSelectSection,
   onDeleteSection,
   onSelectField,
+  onToggleMultiSelectField,
   onDuplicateField,
   onCopyField,
   onPasteField,
@@ -485,21 +548,11 @@ function DroppableSection({
     },
   });
 
-  const cols = section.columns || 1;
-  const gridColsClass =
-    cols === 4
-      ? "grid-cols-1 md:grid-cols-4"
-      : cols === 3
-        ? "grid-cols-1 md:grid-cols-3"
-        : cols === 2
-          ? "grid-cols-1 md:grid-cols-2"
-          : "grid-cols-1";
-
   return (
     <div
       ref={setNodeRef}
       onClick={onSelectSection}
-      className={`rounded-xl border bg-white shadow-xs transition-all ${
+      className={`rounded-xl border bg-white/95 shadow-2xs transition-all ${
         isOver
           ? "border-blue-500 ring-2 ring-blue-100 bg-blue-50/10"
           : isSelected && !selectedFieldId
@@ -507,20 +560,17 @@ function DroppableSection({
             : "border-gray-200"
       }`}
     >
-      {/* Section Header */}
-      <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between gap-3">
+      {/* Paper Page Header */}
+      <div className="px-4 py-2.5 border-b border-gray-100 flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <Layers className="w-4 h-4 text-gray-400 shrink-0" />
-            <h3 className="text-sm font-semibold text-gray-900 truncate">
-              {section.title || "Untitled Section"}
+            <Layers className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+            <h3 className="text-xs font-semibold text-gray-800 truncate">
+              {section.title || "Page"}
             </h3>
-            <span className="text-[11px] text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded">
-              {cols} {cols === 1 ? "col" : "cols"}
-            </span>
           </div>
           {section.description && (
-            <p className="text-xs text-gray-500 mt-0.5 truncate">
+            <p className="text-[11px] text-gray-500 mt-0.5 truncate">
               {section.description}
             </p>
           )}
@@ -551,7 +601,7 @@ function DroppableSection({
                 onDeleteSection();
               }}
               className="h-7 w-7 text-gray-400 hover:text-red-600"
-              title="Delete Section"
+              title="Delete Paper"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </Button>
@@ -559,27 +609,33 @@ function DroppableSection({
         </div>
       </div>
 
-      {/* Section Fields Grid */}
-      <div className="p-5">
+      {/* Free-Positioned Fields Inside Paper Boundaries */}
+      <div className="p-4">
         <SortableContext
           items={section.fields.map((f) => f.id)}
           strategy={verticalListSortingStrategy}
         >
           {section.fields.length > 0 ? (
-            <div ref={gridRef} className={`grid ${gridColsClass} gap-4`}>
+            <div ref={gridRef} className="space-y-3.5 w-full overflow-hidden">
               {section.fields.map((field, index) => (
                 <div
                   key={field.id}
-                  className={`${getWidthSpanClass(field.layout, cols)} min-w-0 max-w-full`}
+                  className="w-full min-w-0 max-w-full"
                 >
                   <SortableFieldCard
                     field={field}
-                    sectionCols={cols}
+                    sectionCols={1}
                     gridRef={gridRef}
                     isSelected={selectedFieldId === field.id}
+                    isMultiSelected={selectedFieldIds.includes(field.id)}
                     isFirst={index === 0}
                     isLast={index === section.fields.length - 1}
                     onSelect={() => onSelectField(field.id)}
+                    onToggleMultiSelect={
+                      onToggleMultiSelectField
+                        ? () => onToggleMultiSelectField(field.id)
+                        : undefined
+                    }
                     onDuplicate={() => onDuplicateField(field.id)}
                     onCopy={() => onCopyField(field.id)}
                     onDelete={() => onDeleteField(field.id)}
@@ -606,10 +662,14 @@ function DroppableSection({
 interface FormCanvasProps {
   schema: FormSchema;
   selectedFieldId: string | null;
+  selectedFieldIds?: string[];
   selectedSectionId: string | null;
   hasCopiedField: boolean;
   onSelectSection: (sectionId: string) => void;
   onSelectField: (fieldId: string | null, sectionId: string) => void;
+  onToggleMultiSelectField?: (fieldId: string) => void;
+  onClearMultiSelect?: () => void;
+  onSaveAsFieldGroup?: (fields: FormField[]) => void;
   onAddSection: () => void;
   onDeleteSection: (sectionId: string) => void;
   onDuplicateField: (fieldId: string) => void;
@@ -633,10 +693,14 @@ const DEFAULT_PAPER_MARGINS = {
 export function FormCanvas({
   schema,
   selectedFieldId,
+  selectedFieldIds = [],
   selectedSectionId,
   hasCopiedField,
   onSelectSection,
   onSelectField,
+  onToggleMultiSelectField,
+  onClearMultiSelect,
+  onSaveAsFieldGroup,
   onAddSection,
   onDeleteSection,
   onDuplicateField,
@@ -852,6 +916,19 @@ export function FormCanvas({
           </div>
 
           <div className="flex items-center gap-1.5">
+            <label className="flex items-center gap-1.5 px-2 py-1 rounded border border-gray-200 bg-gray-50 cursor-pointer text-[11px] font-medium text-gray-700">
+              <input
+                type="checkbox"
+                checked={paperLayout.snapToGrid ?? true}
+                onChange={(e) =>
+                  updatePaperLayout({ snapToGrid: e.target.checked })
+                }
+                className="rounded"
+              />
+              <Magnet className="w-3 h-3 text-blue-600" />
+              Snap
+            </label>
+
             <label className="flex items-center gap-1.5 px-2 py-1 rounded border border-gray-200 bg-gray-50 cursor-pointer text-[11px] font-medium text-gray-700">
               <input
                 type="checkbox"
@@ -1083,35 +1160,73 @@ export function FormCanvas({
             ))}
 
             <div className="relative z-10 space-y-6">
-              {/* Form Title Card */}
-              <div className="bg-white rounded-xl border border-gray-200/90 shadow-xs overflow-hidden">
-                <div className="h-1.5 bg-gradient-to-r from-blue-600 to-indigo-600" />
-                <div className="p-5 sm:p-6">
-                  {schema.settings?.logoUrl && (
-                    <img
-                      src={schema.settings.logoUrl}
-                      alt="Form logo"
-                      className="h-10 mb-3 object-contain"
-                    />
-                  )}
-                  <h1 className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight break-words">
-                    {schema.title || "Untitled Form"}
-                  </h1>
-                  {schema.description && (
-                    <p className="text-sm text-gray-600 mt-1.5 leading-relaxed break-words">
-                      {schema.description}
-                    </p>
-                  )}
-                </div>
-              </div>
+              {/* Proper Paper Heading Card */}
+              {(() => {
+                const hs = schema.settings?.headingSettings;
+                const align = hs?.alignment || "left";
+                const alignCls =
+                  align === "center"
+                    ? "text-center"
+                    : align === "right"
+                      ? "text-right"
+                      : "text-left";
+                const padCls =
+                  hs?.spacing === "compact"
+                    ? "p-4"
+                    : hs?.spacing === "relaxed"
+                      ? "p-7"
+                      : "p-5 sm:p-6";
+                return (
+                  <div className="bg-white rounded-xl border border-gray-200/90 shadow-xs overflow-hidden">
+                    <div className="h-1.5 bg-gradient-to-r from-blue-600 to-indigo-600" />
+                    <div className={`${padCls} ${alignCls}`}>
+                      {schema.settings?.logoUrl && (
+                        <img
+                          src={schema.settings.logoUrl}
+                          alt="Form logo"
+                          className={`h-10 mb-3 object-contain ${
+                            align === "center"
+                              ? "mx-auto"
+                              : align === "right"
+                                ? "ml-auto"
+                                : ""
+                          }`}
+                        />
+                      )}
+                      {hs?.organization && (
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-blue-600 mb-1">
+                          {hs.organization}
+                        </p>
+                      )}
+                      <h1
+                        className="font-bold text-gray-900 tracking-tight break-words"
+                        style={{ fontSize: `${hs?.fontSize ?? 22}px` }}
+                      >
+                        {schema.title || "Untitled Form"}
+                      </h1>
+                      {hs?.subtitle && (
+                        <p className="text-xs font-medium text-gray-500 mt-1 break-words">
+                          {hs.subtitle}
+                        </p>
+                      )}
+                      {schema.description && (
+                        <p className="text-sm text-gray-600 mt-1.5 leading-relaxed break-words">
+                          {schema.description}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
-              {/* Active Step or All Sections */}
+              {/* Active Paper or All Papers */}
               {visibleSections.map((section) => (
                 <DroppableSection
                   key={section.id}
                   section={section}
                   isSelected={selectedSectionId === section.id}
                   selectedFieldId={selectedFieldId}
+                  selectedFieldIds={selectedFieldIds}
                   canDelete={schema.sections.length > 1}
                   hasCopiedField={hasCopiedField}
                   onSelectSection={() => {
@@ -1122,10 +1237,11 @@ export function FormCanvas({
                     setConfirmDelete({
                       type: "section",
                       id: section.id,
-                      label: section.title || "Untitled Section",
+                      label: section.title || "Untitled Paper",
                     })
                   }
                   onSelectField={(fId) => onSelectField(fId, section.id)}
+                  onToggleMultiSelectField={onToggleMultiSelectField}
                   onDuplicateField={onDuplicateField}
                   onCopyField={onCopyField}
                   onPasteField={() => onPasteField(section.id)}
@@ -1142,7 +1258,7 @@ export function FormCanvas({
                 />
               ))}
 
-              {/* Add Section / Step Button */}
+              {/* Single Add Paper Button */}
               <div className="flex justify-center pt-2 pb-6">
                 <Button
                   type="button"
@@ -1153,14 +1269,47 @@ export function FormCanvas({
                   }}
                   className="gap-2 bg-white border-dashed border-gray-300 hover:border-blue-400 hover:text-blue-600"
                 >
-                  <Plus className="w-4 h-4" />{" "}
-                  {isMultiStep ? "Add Step" : "Add Section"}
+                  <Plus className="w-4 h-4" /> Add Paper
                 </Button>
               </div>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Floating Multi-Select Field Group Action Bar */}
+      {selectedFieldIds.length > 0 && onSaveAsFieldGroup && (
+        <div className="fixed bottom-16 md:bottom-6 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 px-4 py-2.5 rounded-full bg-slate-900 text-white shadow-xl border border-slate-700">
+          <span className="text-xs font-medium">
+            {selectedFieldIds.length}{" "}
+            {selectedFieldIds.length === 1 ? "field" : "fields"} selected
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              const allFields = schema.sections.flatMap((s) => s.fields);
+              const picked = allFields.filter((f) =>
+                selectedFieldIds.includes(f.id),
+              );
+              if (picked.length > 0) onSaveAsFieldGroup(picked);
+            }}
+            className="h-7 px-3 text-xs gap-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-full"
+          >
+            <Boxes className="w-3.5 h-3.5" /> Save as Field Group
+          </Button>
+          {onClearMultiSelect && (
+            <button
+              type="button"
+              onClick={onClearMultiSelect}
+              className="p-1 rounded-full text-slate-300 hover:text-white hover:bg-slate-800"
+              title="Clear selection"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Delete Confirmation Dialog */}
       <Dialog

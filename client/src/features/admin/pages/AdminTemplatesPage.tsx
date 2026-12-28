@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { Star, Globe } from "lucide-react";
 import { AdminLayout } from "@/features/admin/components/AdminLayout";
+import { AdminTableSkeleton } from "@/features/admin/components/AdminSkeleton";
 import { adminService } from "@/features/admin/api/admin.service";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
@@ -18,8 +19,8 @@ export function AdminTemplatesPage() {
     <AdminLayout title="Template Management">
       <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
         {isLoading ? (
-          <div className="p-8 text-center text-sm text-gray-400">
-            Loading templates...
+          <div className="p-4">
+            <AdminTableSkeleton columns={5} rows={6} />
           </div>
         ) : (
           <table className="min-w-full divide-y divide-gray-200">

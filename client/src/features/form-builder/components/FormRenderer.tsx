@@ -428,6 +428,36 @@ export function FormRenderer({
     .fb-themed-root .fb-submit-btn:hover:not(:disabled) {
       background-color: var(--fb-btn-hover);
     }
+    .fb-themed-root [data-live-input-style="outlined"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    .fb-themed-root [data-live-input-style="outlined"] textarea,
+    .fb-themed-root [data-live-input-style="outlined"] select {
+      border-width: 2px;
+      background-color: #ffffff;
+    }
+    .fb-themed-root [data-live-input-style="underline"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    .fb-themed-root [data-live-input-style="underline"] textarea,
+    .fb-themed-root [data-live-input-style="underline"] select {
+      border-top-width: 0;
+      border-left-width: 0;
+      border-right-width: 0;
+      border-bottom-width: 2px;
+      border-radius: 0;
+      background-color: transparent;
+      padding-left: 2px;
+      padding-right: 2px;
+    }
+    .fb-themed-root [data-live-input-style="filled"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    .fb-themed-root [data-live-input-style="filled"] textarea,
+    .fb-themed-root [data-live-input-style="filled"] select {
+      border-color: transparent;
+      background-color: #f3f4f6;
+    }
+    .fb-themed-root [data-live-input-style="filled"] input:focus,
+    .fb-themed-root [data-live-input-style="filled"] textarea:focus,
+    .fb-themed-root [data-live-input-style="filled"] select:focus {
+      background-color: #ffffff;
+      border-color: var(--fb-input-focus);
+    }
     ${safeCustomCss}
   `;
 
@@ -817,6 +847,9 @@ function SectionRenderer({
   theme: FormThemeConfig;
 }) {
   const cols = section.columns || theme.layout.columns || 1;
+  const hasLiveWidthOverrides = section.fields.some(
+    (f) => f.liveDisplay?.width && f.liveDisplay.width !== "full",
+  );
   const gridClass =
     cols === 4
       ? "grid-cols-1 md:grid-cols-4"
@@ -824,7 +857,9 @@ function SectionRenderer({
         ? "grid-cols-1 md:grid-cols-3"
         : cols === 2
           ? "grid-cols-1 md:grid-cols-2"
-          : "grid-cols-1";
+          : hasLiveWidthOverrides
+            ? "grid-cols-1 md:grid-cols-6"
+            : "grid-cols-1";
 
   return (
     <div className="space-y-4">
@@ -866,7 +901,13 @@ function SectionRenderer({
             overrides.value !== undefined ? overrides.value : values[field.id];
 
           const getRenderedSpanClass = () => {
-            if (cols <= 1) return "col-span-full";
+            const liveW = field.liveDisplay?.width;
+            if (liveW && cols <= 1 && hasLiveWidthOverrides) {
+              if (liveW === "half") return "col-span-1 md:col-span-3";
+              if (liveW === "third") return "col-span-1 md:col-span-2";
+              return "col-span-full";
+            }
+            if (cols <= 1) return hasLiveWidthOverrides ? "col-span-full" : "col-span-full";
             if (field.layout?.colSpan) {
               const span = Math.min(cols, Math.max(1, field.layout.colSpan));
               if (span >= cols) return "col-span-full";
@@ -874,17 +915,19 @@ function SectionRenderer({
               if (span === 2) return "col-span-1 md:col-span-2";
               return "col-span-1";
             }
-            if (field.layout?.width === "half") {
+            const effW = liveW || field.layout?.width;
+            if (effW === "half") {
               return cols >= 3 ? "col-span-1 md:col-span-2" : "col-span-1";
             }
-            if (
-              field.layout?.width === "third" ||
-              field.layout?.width === "quarter"
-            ) {
+            if (effW === "third" || effW === "quarter") {
               return "col-span-1";
             }
             return "col-span-full";
           };
+
+          const freeW =
+            field.layout?.widthPct ?? field.layout?.customWidth;
+          const freeX = field.layout?.xPct;
 
           return (
             <div
@@ -892,8 +935,12 @@ function SectionRenderer({
               className={getRenderedSpanClass()}
               style={{
                 width:
-                  field.layout?.customWidth && cols <= 1
-                    ? `${field.layout.customWidth}%`
+                  freeW && cols <= 1
+                    ? `${Math.max(20, Math.min(100, freeW))}%`
+                    : undefined,
+                marginLeft:
+                  freeX !== undefined && cols <= 1
+                    ? `${Math.max(0, Math.min(100 - (freeW || 100), freeX))}%`
                     : undefined,
                 maxWidth: "100%",
                 minHeight: field.layout?.minHeight

@@ -16,10 +16,20 @@ import {
   Settings2,
   X,
   Loader2,
+  Eye,
 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/components/ui/dialog";
 import { formsService } from "@/features/forms/api/forms.service";
-import { printService } from "@/features/form-builder/api/print.service";
+import {
+  printService,
+  triggerBlobDownload,
+} from "@/features/form-builder/api/print.service";
 import {
   mergePrintSettings,
   getPaperDimensionsPx,
@@ -28,6 +38,7 @@ import { paginateFormForPrint } from "@/features/form-builder/print/print-pagina
 import { PrintableFormDocument } from "@/features/form-builder/print/PrintableFormDocument";
 import { PrintDesignerLeftPanel } from "@/features/form-builder/print/PrintDesignerLeftPanel";
 import { PrintDesignerRightPanel } from "@/features/form-builder/print/PrintDesignerRightPanel";
+import { PrintDesignerSkeleton } from "@/features/form-builder/components/PrintDesignerSkeleton";
 import type {
   FormField,
   FormSchema,
@@ -65,6 +76,12 @@ export function PrintDesignerPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [previewingPdf, setPreviewingPdf] = useState(false);
+  const [pdfPreview, setPdfPreview] = useState<{
+    blob: Blob;
+    url: string;
+    filename: string;
+  } | null>(null);
   const [customTemplates, setCustomTemplates] = useState<PrintTemplateItem[]>(
     [],
   );
@@ -156,6 +173,38 @@ export function PrintDesignerPage() {
     }
   };
 
+  useEffect(() => {
+    return () => {
+      if (pdfPreview?.url) {
+        window.URL.revokeObjectURL(pdfPreview.url);
+      }
+    };
+  }, [pdfPreview]);
+
+  const handlePreviewPdf = async () => {
+    if (!id) return;
+    setPreviewingPdf(true);
+    try {
+      const pdfMode = mode === "blank" ? "blank" : "filled";
+      const blob = await printService.generatePdfBlob(id, {
+        mode: pdfMode,
+        answers: pdfMode === "filled" ? answers : undefined,
+        printSettings: settings,
+      });
+      const url = window.URL.createObjectURL(blob);
+      setPdfPreview((prev) => {
+        if (prev?.url) window.URL.revokeObjectURL(prev.url);
+        return { blob, url, filename: `${formSlug}-${pdfMode}.pdf` };
+      });
+      const histRes = await printService.getHistory(id);
+      setPrintHistory(histRes.data?.data || []);
+    } catch {
+      toast.error("Failed to generate PDF preview");
+    } finally {
+      setPreviewingPdf(false);
+    }
+  };
+
   const handleDownloadPdf = async () => {
     if (!id) return;
     setExporting(true);
@@ -206,11 +255,7 @@ export function PrintDesignerPage() {
   const dims = useMemo(() => getPaperDimensionsPx(settings), [settings]);
 
   if (loading) {
-    return (
-      <div className="h-screen flex items-center justify-center text-sm text-gray-500">
-        Loading Print Layout Designer...
-      </div>
-    );
+    return <PrintDesignerSkeleton />;
   }
 
   if (!schema) {
@@ -343,6 +388,22 @@ export function PrintDesignerPage() {
           >
             <Printer className="w-3.5 h-3.5" />
             <span className="hidden md:inline">Print</span>
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handlePreviewPdf}
+            disabled={previewingPdf}
+            className="gap-1.5 h-8 text-xs"
+            title="Preview generated PDF before downloading"
+          >
+            {previewingPdf ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Eye className="w-3.5 h-3.5" />
+            )}
+            <span className="hidden md:inline">PDF Preview</span>
           </Button>
 
           <Button
@@ -599,6 +660,44 @@ export function PrintDesignerPage() {
           </div>
         </div>
       )}
+
+      {/* PDF Preview Modal */}
+      <Dialog
+        open={!!pdfPreview}
+        onOpenChange={(open) => {
+          if (!open) setPdfPreview(null);
+        }}
+      >
+        <DialogContent className="max-w-5xl h-[88vh] flex flex-col p-0 overflow-hidden bg-gray-100">
+          <DialogHeader className="px-5 py-3 bg-white border-b border-gray-200 flex flex-row items-center justify-between shrink-0">
+            <DialogTitle className="text-sm font-semibold text-gray-900">
+              PDF Document Preview — {settings.paperSize} ({settings.orientation})
+            </DialogTitle>
+            {pdfPreview && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  triggerBlobDownload(pdfPreview.blob, pdfPreview.filename);
+                  toast.success("PDF downloaded");
+                }}
+                className="h-8 text-xs gap-1.5 bg-blue-600 hover:bg-blue-700 text-white mr-6"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Download PDF
+              </Button>
+            )}
+          </DialogHeader>
+          <div className="flex-1 bg-slate-800">
+            {pdfPreview && (
+              <iframe
+                src={pdfPreview.url}
+                title="PDF Preview"
+                className="w-full h-full border-0"
+              />
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

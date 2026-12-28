@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertCircle, Eye, EyeOff, Loader2, Lock, Mail } from "lucide-react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { consumeSessionExpiredMessage } from "@/features/auth/utils/sessionManager";
 import { AuthShell } from "@/features/auth/components/AuthShell";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
@@ -19,6 +20,9 @@ export function LoginPage() {
     () => !!localStorage.getItem(REMEMBERED_EMAIL_KEY),
   );
   const [error, setError] = useState("");
+  const [sessionExpiredNotice, setSessionExpiredNotice] = useState(
+    () => consumeSessionExpiredMessage() || "",
+  );
   const [isLoading, setIsLoading] = useState(false);
 
   const { login } = useAuth();
@@ -36,6 +40,7 @@ export function LoginPage() {
 
     setIsLoading(true);
     setError("");
+    setSessionExpiredNotice("");
     try {
       await login(trimmedEmail, password);
       if (rememberMe) {
@@ -149,6 +154,16 @@ export function LoginPage() {
             Remember me
           </label>
         </div>
+
+        {sessionExpiredNotice && !error && (
+          <div
+            role="status"
+            className="flex items-start gap-2.5 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{sessionExpiredNotice}</span>
+          </div>
+        )}
 
         {error && (
           <div

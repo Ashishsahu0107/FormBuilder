@@ -5,6 +5,10 @@ import { FormVersion } from "@/models/FormVersion.model";
 import { validate } from "@/middleware/validate.middleware";
 import { authenticate, AuthRequest } from "@/middleware/auth.middleware";
 import { sendSuccess, sendError } from "@/utils/response";
+import {
+  computeSchemaFieldChanges,
+  recordAuditEvent,
+} from "@/utils/audit-logger";
 
 const router = Router({ mergeParams: true }); // to access :id from parent router
 
@@ -181,8 +185,45 @@ router.patch(
         form.currentVersionId = targetVersion.id;
       }
 
+      const beforeSchema = targetVersion.schema;
       targetVersion.schema = req.body.schema;
       await targetVersion.save();
+
+      const diff = computeSchemaFieldChanges(beforeSchema, req.body.schema);
+      const changeSummary = [
+        diff.added.length ? `+${diff.added.length} added` : "",
+        diff.modified.length ? `~${diff.modified.length} modified` : "",
+        diff.removed.length ? `-${diff.removed.length} deleted` : "",
+      ]
+        .filter(Boolean)
+        .join(", ");
+
+      recordAuditEvent({
+        userId: req.user!.id,
+        actorEmail: req.user!.email,
+        tenantId: form.workspaceId || "default",
+        module: "form_builder",
+        action:
+          diff.added.length > 0 && diff.removed.length === 0 && diff.modified.length === 0
+            ? "FIELD_ADDED"
+            : diff.removed.length > 0 && diff.added.length === 0
+              ? "FIELD_DELETED"
+              : diff.modified.length > 0
+                ? "FIELD_MODIFIED"
+                : "SCHEMA_SAVED",
+        resource: "FormVersion",
+        resourceId: targetVersion.id,
+        formId: form.id,
+        description: changeSummary
+          ? `Updated form "${form.title}" fields (${changeSummary})`
+          : `Saved schema for form "${form.title}"`,
+        before: { fieldCount: (beforeSchema?.sections || []).reduce((a: number, s: any) => a + (s.fields?.length || 0), 0) },
+        after: {
+          fieldCount: (req.body.schema?.sections || []).reduce((a: number, s: any) => a + (s.fields?.length || 0), 0),
+          ...diff,
+        },
+        req,
+      }).catch(() => {});
 
       // Keep parent form updatedAt & title/description in sync
       if (req.body.schema.title && req.body.schema.title !== form.title) {

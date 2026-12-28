@@ -155,6 +155,12 @@ export const pdfExportBodySchema = z.object({
   includeRespondentInfo: z.boolean().default(true),
 });
 
+export const bulkPdfExportBodySchema = z.object({
+  submissionIds: z.array(z.string()).max(100).optional(),
+  printSettings: printSettingsSchema.partial().optional(),
+  includeRespondentInfo: z.boolean().default(true),
+});
+
 export const printTemplateCreateSchema = z.object({
   name: z.string().min(1, "Template name is required").max(120),
   description: z.string().max(400).optional(),

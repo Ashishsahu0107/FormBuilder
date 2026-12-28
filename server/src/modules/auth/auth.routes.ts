@@ -1,18 +1,29 @@
 import { Router, Request, Response } from "express";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { User } from "@/models/User.model";
-import { EmailOtp } from "@/models/EmailOtp.model";
+import { Session } from "@/models/Session.model";
 import { PlatformSettings } from "@/models/PlatformSettings.model";
 import { AuditLog } from "@/models/AuditLog.model";
 import { validate } from "@/middleware/validate.middleware";
 import { authenticate, AuthRequest } from "@/middleware/auth.middleware";
 import { sendSuccess, sendError } from "@/utils/response";
-import { config } from "@/config";
-import { sendEmail, sendOtpEmail } from "@/utils/email";
+import { sendEmail } from "@/utils/email";
+import { recordAuditEvent } from "@/utils/audit-logger";
+import otpRoutes from "./auth.otp.routes";
+import {
+  clearSessionCookies,
+  createAuthSession,
+  generateRefreshToken,
+  hashRefreshToken,
+  revokeAllUserSessions,
+  revokeSessionById,
+  SESSION_EXPIRED_MESSAGE,
+  setSessionCookies,
+  signCappedAccessToken,
+} from "@/utils/session";
 
 const router = Router();
 
@@ -24,44 +35,6 @@ const authLimiter = rateLimit({
     message: "Too many authentication attempts, please try again later.",
   },
 });
-
-const otpSendLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 10,
-  message: {
-    success: false,
-    message: "Too many OTP requests. Please try again later.",
-  },
-});
-
-const otpVerifyLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 15,
-  message: {
-    success: false,
-    message: "Too many verification attempts. Please try again later.",
-  },
-});
-
-const OTP_EXPIRY_MS = 5 * 60 * 1000;
-const OTP_RECORD_TTL_MS = 30 * 60 * 1000;
-const OTP_COOLDOWN_MS = 60 * 1000;
-const OTP_MAX_ATTEMPTS = 5;
-
-function generateNumericOtp(): string {
-  return crypto.randomInt(100000, 1000000).toString();
-}
-
-function hashOtp(otp: string): string {
-  return crypto.createHash("sha256").update(otp).digest("hex");
-}
-
-function timingSafeCompareHash(a: string, b: string): boolean {
-  const bufA = Buffer.from(a, "hex");
-  const bufB = Buffer.from(b, "hex");
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
-}
 
 // --- Validation Schemas ---
 
@@ -102,24 +75,26 @@ router.post(
       const hashed = await bcrypt.hash(password, 12);
       const user = await User.create({ name, email, password: hashed });
 
-      const token = jwt.sign(
-        {
-          id: user.id,
-          email: user.email,
-          role: user.role,
-          name: user.name,
-          tokenVersion: user.tokenVersion ?? 0,
-        },
-        config.jwtSecret,
-        { expiresIn: config.jwtExpiresIn as any },
-      );
+      const { token, refreshToken, sessionExpiresAt, serverTime } =
+        await createAuthSession(user, req, res);
 
       // Convert to JSON and remove password
       const userJson = user.toJSON();
 
+      recordAuditEvent({
+        userId: user.id,
+        actorEmail: user.email,
+        module: "auth",
+        action: "USER_REGISTERED",
+        resource: "User",
+        resourceId: user.id,
+        description: `User account registered (${user.email})`,
+        req,
+      }).catch(() => {});
+
       return sendSuccess(
         res,
-        { user: userJson, token },
+        { user: userJson, token, refreshToken, sessionExpiresAt, serverTime },
         "Registered successfully",
         201,
       );
@@ -140,6 +115,17 @@ router.post(
       const { email, password } = req.body;
       const user = await User.findOne({ email, deletedAt: null });
       if (!user || !(await bcrypt.compare(password, user.password || ""))) {
+        recordAuditEvent({
+          userId: user?.id,
+          actorEmail: typeof email === "string" ? email : undefined,
+          module: "auth",
+          action: "LOGIN_FAILED",
+          resource: "AUTH",
+          description: `Failed login attempt for ${typeof email === "string" ? email : "unknown"}`,
+          status: "failure",
+          severity: "warning",
+          req,
+        }).catch(() => {});
         return sendError(res, "Invalid credentials", 401);
       }
       if (user.isSuspended) {
@@ -163,21 +149,29 @@ router.post(
           ipAddress: req.ip,
         }).catch(() => {});
       }
-      const token = jwt.sign(
-        {
-          id: user.id,
-          email: user.email,
-          role: user.role,
-          name: user.name,
-          tokenVersion: user.tokenVersion ?? 0,
-        },
-        config.jwtSecret,
-        { expiresIn: config.jwtExpiresIn as any },
-      );
+      const { token, refreshToken, sessionExpiresAt, serverTime } =
+        await createAuthSession(user, req, res);
+
+      recordAuditEvent({
+        userId: user.id,
+        actorEmail: user.email,
+        module: "auth",
+        action: "LOGIN_SUCCESS",
+        resource: "AUTH",
+        resourceId: user.id,
+        description: `User ${user.email} signed in`,
+        req,
+      }).catch(() => {});
 
       const userJson = user.toJSON();
 
-      return sendSuccess(res, { user: userJson, token });
+      return sendSuccess(res, {
+        user: userJson,
+        token,
+        refreshToken,
+        sessionExpiresAt,
+        serverTime,
+      });
     } catch (error) {
       console.error("[POST /auth/login]", error);
       return sendError(res, "Login failed");
@@ -185,11 +179,111 @@ router.post(
   },
 );
 
+// --- POST /api/auth/refresh ---
+router.post("/refresh", async (req: Request, res: Response) => {
+  try {
+    const rawRefreshToken =
+      (typeof req.body?.refreshToken === "string" && req.body.refreshToken) ||
+      req.cookies?.refreshToken;
+
+    if (!rawRefreshToken) {
+      clearSessionCookies(res);
+      return res.status(401).json({
+        success: false,
+        code: "SESSION_EXPIRED",
+        message: SESSION_EXPIRED_MESSAGE,
+      });
+    }
+
+    const tokenHash = hashRefreshToken(rawRefreshToken);
+    const session = await Session.findOne({ refreshTokenHash: tokenHash });
+
+    if (!session || session.revokedAt) {
+      clearSessionCookies(res);
+      return res.status(401).json({
+        success: false,
+        code: "SESSION_EXPIRED",
+        message: SESSION_EXPIRED_MESSAGE,
+      });
+    }
+
+    // Hard 24-hour cap from original loginAt — refresh NEVER extends expiresAt
+    if (session.expiresAt.getTime() <= Date.now()) {
+      await revokeSessionById(session._id, "expired").catch(() => {});
+      clearSessionCookies(res);
+      return res.status(401).json({
+        success: false,
+        code: "SESSION_EXPIRED",
+        message: SESSION_EXPIRED_MESSAGE,
+      });
+    }
+
+    const user = await User.findById(session.userId);
+    if (!user || user.isSuspended || user.deletedAt || !user.isActive) {
+      await revokeSessionById(session._id, "user_inactive").catch(() => {});
+      clearSessionCookies(res);
+      return res.status(403).json({
+        success: false,
+        message: "Account is suspended or deactivated",
+      });
+    }
+
+    // Rotate refresh token while keeping original loginAt & expiresAt untouched
+    const newRefreshToken = generateRefreshToken();
+    const newRefreshTokenHash = hashRefreshToken(newRefreshToken);
+    await Session.updateOne(
+      { _id: session._id },
+      {
+        $set: {
+          refreshTokenHash: newRefreshTokenHash,
+          lastRefreshedAt: new Date(),
+        },
+      },
+    );
+
+    const token = signCappedAccessToken(user, session._id, session.expiresAt);
+    setSessionCookies(res, token, newRefreshToken, session.expiresAt);
+
+    return sendSuccess(res, {
+      user: user.toJSON(),
+      token,
+      refreshToken: newRefreshToken,
+      sessionExpiresAt: session.expiresAt.toISOString(),
+      serverTime: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error("[POST /auth/refresh]", error);
+    return sendError(res, "Failed to refresh session", 500);
+  }
+});
+
 // --- POST /api/auth/logout ---
 router.post("/logout", authenticate, async (req: AuthRequest, res: Response) => {
   try {
+    if (req.user?.sid) {
+      await revokeSessionById(req.user.sid, "logout");
+    }
+    const rawRefreshToken =
+      (typeof req.body?.refreshToken === "string" && req.body.refreshToken) ||
+      req.cookies?.refreshToken;
+    if (rawRefreshToken) {
+      await Session.updateOne(
+        { refreshTokenHash: hashRefreshToken(rawRefreshToken), revokedAt: null },
+        { $set: { revokedAt: new Date(), revokedReason: "logout" } },
+      );
+    }
     await User.findByIdAndUpdate(req.user!.id, { $inc: { tokenVersion: 1 } });
-    res.clearCookie("token");
+    recordAuditEvent({
+      userId: req.user!.id,
+      actorEmail: req.user!.email,
+      module: "auth",
+      action: "LOGOUT",
+      resource: "AUTH",
+      resourceId: req.user!.id,
+      description: `User ${req.user!.email} logged out and revoked active tokens`,
+      req,
+    }).catch(() => {});
+    clearSessionCookies(res);
     return sendSuccess(res, null, "Logged out successfully");
   } catch (error) {
     console.error("[POST /auth/logout]", error);
@@ -202,7 +296,11 @@ router.get("/me", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const user = await User.findById(req.user!.id);
     if (!user) return sendError(res, "User not found", 404);
-    return sendSuccess(res, user.toJSON());
+    return sendSuccess(res, {
+      ...user.toJSON(),
+      sessionExpiresAt: req.user?.sessionExpiresAt,
+      serverTime: new Date().toISOString(),
+    });
   } catch (error) {
     console.error("[GET /auth/me]", error);
     return sendError(res, "Failed to fetch user");
@@ -286,6 +384,7 @@ router.post(
         $inc: { tokenVersion: 1 },
         $unset: { resetToken: 1, resetTokenExpiry: 1 },
       });
+      await revokeAllUserSessions(user.id, "password_reset");
 
       return sendSuccess(res, null, "Password has been reset successfully");
     } catch (error) {
@@ -295,306 +394,6 @@ router.post(
   },
 );
 
-const sendOtpSchema = z.object({
-  name: z.string().trim().min(1, "Full name is required").max(120),
-  email: z.string().trim().email("Valid email address is required"),
-  password: z.string().min(6, "Password must be at least 6 characters"),
-});
-
-const verifyOtpSchema = z.object({
-  email: z.string().trim().email("Valid email address is required"),
-  otp: z.string().trim().regex(/^\d{6}$/, "OTP must be exactly 6 digits"),
-});
-
-const resendOtpSchema = z.object({
-  email: z.string().trim().email("Valid email address is required"),
-});
-
-// --- POST /api/auth/send-otp ---
-router.post(
-  "/send-otp",
-  otpSendLimiter,
-  validate(sendOtpSchema),
-  async (req: Request, res: Response) => {
-    try {
-      const settings = await PlatformSettings.findById("global")
-        .select("allowRegistration")
-        .lean();
-      if (settings && settings.allowRegistration === false) {
-        return sendError(
-          res,
-          "Public registration is currently disabled by administrator.",
-          403,
-        );
-      }
-
-      const normalizedEmail = String(req.body.email).trim().toLowerCase();
-      const trimmedName = String(req.body.name).trim();
-      const password = String(req.body.password);
-
-      const existingUser = await User.findOne({
-        email: normalizedEmail,
-        deletedAt: null,
-      }).lean();
-      if (existingUser) {
-        return sendError(res, "Email already registered", 409);
-      }
-
-      const existingOtp = await EmailOtp.findOne({ email: normalizedEmail });
-      if (existingOtp) {
-        const elapsed = Date.now() - existingOtp.lastSentAt.getTime();
-        if (elapsed < OTP_COOLDOWN_MS) {
-          const retryAfterSeconds = Math.ceil((OTP_COOLDOWN_MS - elapsed) / 1000);
-          return res.status(429).json({
-            success: false,
-            message: `Please wait ${retryAfterSeconds}s before requesting a new code.`,
-            retryAfterSeconds,
-          });
-        }
-      }
-
-      const otp = generateNumericOtp();
-      const otpHash = hashOtp(otp);
-      const passwordHash = await bcrypt.hash(password, 12);
-      const now = new Date();
-      const expiresAt = new Date(now.getTime() + OTP_EXPIRY_MS);
-      const recordExpiresAt = new Date(now.getTime() + OTP_RECORD_TTL_MS);
-
-      await EmailOtp.findOneAndUpdate(
-        { email: normalizedEmail },
-        {
-          $set: {
-            name: trimmedName,
-            passwordHash,
-            otpHash,
-            attempts: 0,
-            maxAttempts: OTP_MAX_ATTEMPTS,
-            lastSentAt: now,
-            expiresAt,
-            recordExpiresAt,
-          },
-        },
-        { upsert: true, returnDocument: "after" },
-      );
-
-      const delivery = await sendOtpEmail({
-        to_email: normalizedEmail,
-        otp_code: otp,
-        user_name: trimmedName,
-      });
-
-      if (!delivery.ok) {
-        await EmailOtp.deleteOne({ email: normalizedEmail }).catch(() => {});
-        return sendError(
-          res,
-          delivery.error || "Failed to send verification email",
-          502,
-        );
-      }
-
-      return sendSuccess(
-        res,
-        {
-          email: normalizedEmail,
-          expiresInSeconds: 300,
-          cooldownSeconds: 60,
-        },
-        "Verification code sent to your email",
-      );
-    } catch (error) {
-      console.error("[POST /auth/send-otp]", error);
-      return sendError(res, "Failed to send verification code");
-    }
-  },
-);
-
-// --- POST /api/auth/verify-otp ---
-router.post(
-  "/verify-otp",
-  otpVerifyLimiter,
-  validate(verifyOtpSchema),
-  async (req: Request, res: Response) => {
-    try {
-      const normalizedEmail = String(req.body.email).trim().toLowerCase();
-      const otp = String(req.body.otp).trim();
-
-      const record = await EmailOtp.findOne({ email: normalizedEmail });
-      if (!record) {
-        return sendError(
-          res,
-          "No pending verification found. Please request a new code.",
-          400,
-        );
-      }
-
-      if (record.expiresAt.getTime() <= Date.now()) {
-        return sendError(
-          res,
-          "Verification code has expired. Please click Resend code to get a new one.",
-          400,
-        );
-      }
-
-      if (record.attempts >= record.maxAttempts) {
-        await EmailOtp.deleteOne({ _id: record._id }).catch(() => {});
-        return sendError(
-          res,
-          "Too many incorrect attempts. Please request a new verification code.",
-          429,
-        );
-      }
-
-      const incomingHash = hashOtp(otp);
-      if (!timingSafeCompareHash(incomingHash, record.otpHash)) {
-        const nextAttempts = record.attempts + 1;
-        if (nextAttempts >= record.maxAttempts) {
-          await EmailOtp.deleteOne({ _id: record._id }).catch(() => {});
-          return sendError(
-            res,
-            "Too many incorrect attempts. Please request a new verification code.",
-            429,
-          );
-        }
-        await EmailOtp.updateOne(
-          { _id: record._id },
-          { $set: { attempts: nextAttempts } },
-        );
-        const remaining = record.maxAttempts - nextAttempts;
-        return sendError(
-          res,
-          `Invalid verification code. ${remaining} attempt${remaining === 1 ? "" : "s"} remaining.`,
-          400,
-        );
-      }
-
-      const existingUser = await User.findOne({
-        email: normalizedEmail,
-        deletedAt: null,
-      }).lean();
-      if (existingUser) {
-        await EmailOtp.deleteOne({ _id: record._id }).catch(() => {});
-        return sendError(res, "Email already registered", 409);
-      }
-
-      const user = await User.create({
-        name: record.name,
-        email: normalizedEmail,
-        password: record.passwordHash,
-        isActive: true,
-        isEmailVerified: true,
-      });
-
-      // Invalidate OTP immediately after successful verification
-      await EmailOtp.deleteOne({ _id: record._id }).catch(() => {});
-
-      const token = jwt.sign(
-        {
-          id: user.id,
-          email: user.email,
-          role: user.role,
-          name: user.name,
-          tokenVersion: user.tokenVersion ?? 0,
-        },
-        config.jwtSecret,
-        { expiresIn: config.jwtExpiresIn as any },
-      );
-
-      return sendSuccess(
-        res,
-        { user: user.toJSON(), token },
-        "Email verified and account created successfully",
-        201,
-      );
-    } catch (error) {
-      console.error("[POST /auth/verify-otp]", error);
-      return sendError(res, "Failed to verify code");
-    }
-  },
-);
-
-// --- POST /api/auth/resend-otp ---
-router.post(
-  "/resend-otp",
-  otpSendLimiter,
-  validate(resendOtpSchema),
-  async (req: Request, res: Response) => {
-    try {
-      const normalizedEmail = String(req.body.email).trim().toLowerCase();
-
-      const existingUser = await User.findOne({
-        email: normalizedEmail,
-        deletedAt: null,
-      }).lean();
-      if (existingUser) {
-        return sendError(res, "Email already registered", 409);
-      }
-
-      const record = await EmailOtp.findOne({ email: normalizedEmail });
-      if (!record) {
-        return sendError(
-          res,
-          "No pending verification found. Please register again.",
-          404,
-        );
-      }
-
-      const elapsed = Date.now() - record.lastSentAt.getTime();
-      if (elapsed < OTP_COOLDOWN_MS) {
-        const retryAfterSeconds = Math.ceil((OTP_COOLDOWN_MS - elapsed) / 1000);
-        return res.status(429).json({
-          success: false,
-          message: `Please wait ${retryAfterSeconds}s before resending the code.`,
-          retryAfterSeconds,
-        });
-      }
-
-      const otp = generateNumericOtp();
-      const otpHash = hashOtp(otp);
-      const now = new Date();
-      const expiresAt = new Date(now.getTime() + OTP_EXPIRY_MS);
-      const recordExpiresAt = new Date(now.getTime() + OTP_RECORD_TTL_MS);
-
-      await EmailOtp.updateOne(
-        { _id: record._id },
-        {
-          $set: {
-            otpHash,
-            attempts: 0,
-            lastSentAt: now,
-            expiresAt,
-            recordExpiresAt,
-          },
-        },
-      );
-
-      const delivery = await sendOtpEmail({
-        to_email: normalizedEmail,
-        otp_code: otp,
-        user_name: record.name,
-      });
-
-      if (!delivery.ok) {
-        return sendError(
-          res,
-          delivery.error || "Failed to resend verification email",
-          502,
-        );
-      }
-
-      return sendSuccess(
-        res,
-        {
-          email: normalizedEmail,
-          expiresInSeconds: 300,
-          cooldownSeconds: 60,
-        },
-        "A new verification code has been sent to your email",
-      );
-    } catch (error) {
-      console.error("[POST /auth/resend-otp]", error);
-      return sendError(res, "Failed to resend verification code");
-    }
-  },
-);
+router.use(otpRoutes);
 
 export default router;

@@ -97,6 +97,10 @@ export const PRINTABLE_STYLE_OPTIONS: Record<
     { value: "table_bordered", label: "Bordered Cells" },
     { value: "table_grid", label: "Grid Layout" },
   ],
+  table: [
+    { value: "table_bordered", label: "Bordered Cells" },
+    { value: "table_grid", label: "Grid Layout" },
+  ],
   heading: [
     { value: "section_heading", label: "Section Heading" },
     { value: "numbered_section", label: "Numbered Section" },

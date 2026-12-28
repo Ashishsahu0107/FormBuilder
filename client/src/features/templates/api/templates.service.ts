@@ -7,6 +7,7 @@ export const templatesService = {
     favorite?: boolean;
   }) => api.get("/templates", { params }),
   create: (data: any) => api.post("/templates", data),
+  update: (id: string, data: any) => api.patch(`/templates/${id}`, data),
   toggleFavorite: (id: string) => api.post(`/templates/${id}/favorite`),
   duplicate: (id: string) => api.post(`/templates/${id}/duplicate`),
   useTemplate: (id: string, title?: string) =>

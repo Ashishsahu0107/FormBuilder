@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   DndContext,
   DragOverlay,
@@ -24,6 +25,8 @@ import {
 } from "lucide-react";
 import { useFormBuilder } from "../../hooks/useFormBuilder";
 import { printService } from "@/features/form-builder/api/print.service";
+import { templatesService } from "@/features/templates/api/templates.service";
+import { useFieldGroups } from "@/features/field-groups/hooks/useFieldGroups";
 import { getFieldDefinition } from "@/features/form-builder/utils/field-registry";
 import { BuilderHeader } from "./BuilderHeader";
 import { FieldLibrary } from "./FieldLibrary";
@@ -34,6 +37,7 @@ import { MultiStepManagerModal } from "./MultiStepManagerModal";
 import { AutomationsModal } from "@/features/automation/components/AutomationsModal";
 import { FormRenderer } from "../FormRenderer";
 import { Button } from "@/shared/components/ui/button";
+import { Input } from "@/shared/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -42,6 +46,7 @@ import {
 } from "@/shared/components/ui/dialog";
 import type {
   FieldType,
+  FormField,
   FormSchema,
   FormStatus,
 } from "@/features/form-builder/types/schema";
@@ -77,7 +82,9 @@ export function FormBuilder({
   onWorkflowAction,
 }: FormBuilderProps) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const builder = useFormBuilder(initialSchema, formTitle, onSave);
+  const { createGroup, isCreating: isCreatingGroup } = useFieldGroups();
   const [panelMode, setPanelMode] = useState<"element" | "settings">("element");
   const [activeDragLabel, setActiveDragLabel] = useState<string | null>(null);
   const [mobileDrawer, setMobileDrawer] = useState<
@@ -91,6 +98,20 @@ export function FormBuilder({
   const [logicOpen, setLogicOpen] = useState(false);
   const [pagesOpen, setPagesOpen] = useState(false);
   const [automationsOpen, setAutomationsOpen] = useState(false);
+
+  const [selectedFieldIds, setSelectedFieldIds] = useState<string[]>([]);
+  const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
+  const [tplTitle, setTplTitle] = useState("");
+  const [tplCategory, setTplCategory] = useState("Business");
+  const [tplDesc, setTplDesc] = useState("");
+  const [tplIsPublic, setTplIsPublic] = useState(false);
+  const [isSavingTemplate, setIsSavingTemplate] = useState(false);
+
+  const [saveGroupFields, setSaveGroupFields] = useState<FormField[] | null>(
+    null,
+  );
+  const [groupName, setGroupName] = useState("");
+  const [groupDesc, setGroupDesc] = useState("");
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -249,6 +270,11 @@ export function FormBuilder({
         onOpenLogic={() => setLogicOpen(true)}
         onOpenPages={() => setPagesOpen(true)}
         onOpenAutomations={() => setAutomationsOpen(true)}
+        onSaveAsTemplate={() => {
+          setTplTitle(builder.schema.title || formTitle || "");
+          setTplDesc(builder.schema.description || "");
+          setSaveTemplateOpen(true);
+        }}
         onSave={() =>
           builder
             .saveNow(undefined, true)
@@ -298,6 +324,13 @@ export function FormBuilder({
                 builder.addField(type);
                 setPanelMode("element");
               }}
+              onInsertFieldGroup={(fields, name) => {
+                builder.insertFields(fields);
+                toast.success(
+                  name ? `Inserted "${name}"` : "Field group inserted",
+                );
+                setPanelMode("element");
+              }}
             />
           </div>
 
@@ -305,6 +338,7 @@ export function FormBuilder({
           <FormCanvas
             schema={builder.schema}
             selectedFieldId={builder.selectedFieldId}
+            selectedFieldIds={selectedFieldIds}
             selectedSectionId={builder.selectedSectionId}
             hasCopiedField={builder.hasCopiedField}
             onSelectSection={(secId) => {
@@ -315,6 +349,19 @@ export function FormBuilder({
               builder.setSelectedFieldId(fieldId);
               if (secId) builder.setSelectedSectionId(secId);
               setPanelMode("element");
+            }}
+            onToggleMultiSelectField={(fieldId) => {
+              setSelectedFieldIds((prev) =>
+                prev.includes(fieldId)
+                  ? prev.filter((id) => id !== fieldId)
+                  : [...prev, fieldId],
+              );
+            }}
+            onClearMultiSelect={() => setSelectedFieldIds([])}
+            onSaveAsFieldGroup={(fields) => {
+              setGroupName("");
+              setGroupDesc("");
+              setSaveGroupFields(fields);
             }}
             onAddSection={() => builder.addSection()}
             onDeleteSection={builder.deleteSection}
@@ -346,6 +393,8 @@ export function FormBuilder({
               onUpdateSection={builder.updateSection}
               onUpdateFormMeta={builder.updateFormMeta}
               onUpdateSettings={builder.updateSettings}
+              onPreviewLive={() => setPreviewOpen(true)}
+              onPreviewPrint={() => navigate(`/forms/${formId}/print`)}
             />
           </div>
 
@@ -373,6 +422,14 @@ export function FormBuilder({
                       setPanelMode("element");
                       setMobileDrawer(null);
                     }}
+                    onInsertFieldGroup={(fields, name) => {
+                      builder.insertFields(fields);
+                      toast.success(
+                        name ? `Inserted "${name}"` : "Field group inserted",
+                      );
+                      setPanelMode("element");
+                      setMobileDrawer(null);
+                    }}
                   />
                 ) : (
                   <PropertiesPanel
@@ -387,6 +444,14 @@ export function FormBuilder({
                     onUpdateSection={builder.updateSection}
                     onUpdateFormMeta={builder.updateFormMeta}
                     onUpdateSettings={builder.updateSettings}
+                    onPreviewLive={() => {
+                      setMobileDrawer(null);
+                      setPreviewOpen(true);
+                    }}
+                    onPreviewPrint={() => {
+                      setMobileDrawer(null);
+                      navigate(`/forms/${formId}/print`);
+                    }}
                   />
                 )}
               </div>
@@ -515,6 +580,180 @@ export function FormBuilder({
         fields={builder.schema.sections.flatMap((s) => s.fields)}
         initialForm={formRecord}
       />
+
+      {/* Save Form as Template Modal */}
+      <Dialog open={saveTemplateOpen} onOpenChange={setSaveTemplateOpen}>
+        <DialogContent className="max-w-md bg-white">
+          <DialogHeader>
+            <DialogTitle>Save Form as Template</DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!tplTitle.trim()) return;
+              setIsSavingTemplate(true);
+              try {
+                await templatesService.create({
+                  title: tplTitle.trim(),
+                  category: tplCategory,
+                  description: tplDesc.trim() || undefined,
+                  isCustom: true,
+                  isPublic: tplIsPublic,
+                  schema: JSON.parse(JSON.stringify(builder.schema)),
+                });
+                queryClient.invalidateQueries({ queryKey: ["templates-page"] });
+                toast.success("Form saved as template");
+                setSaveTemplateOpen(false);
+              } catch (err: any) {
+                toast.error(
+                  err?.response?.data?.message || "Failed to save template",
+                );
+              } finally {
+                setIsSavingTemplate(false);
+              }
+            }}
+            className="space-y-4"
+          >
+            <div>
+              <label className="text-xs font-medium text-gray-700 block mb-1">
+                Template Title
+              </label>
+              <Input
+                value={tplTitle}
+                onChange={(e) => setTplTitle(e.target.value)}
+                placeholder="e.g. Employee Onboarding Form"
+                required
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-gray-700 block mb-1">
+                Category
+              </label>
+              <select
+                value={tplCategory}
+                onChange={(e) => setTplCategory(e.target.value)}
+                className="w-full h-9 rounded-md border border-gray-200 px-3 text-sm bg-white"
+              >
+                {[
+                  "Business",
+                  "Education",
+                  "HR",
+                  "Events",
+                  "Marketing",
+                  "Healthcare",
+                  "Personal",
+                ].map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-gray-700 block mb-1">
+                Description
+              </label>
+              <textarea
+                value={tplDesc}
+                onChange={(e) => setTplDesc(e.target.value)}
+                rows={3}
+                placeholder="Describe what this template is for..."
+                className="w-full rounded-md border border-gray-200 px-3 py-2 text-sm"
+              />
+            </div>
+            <label className="flex items-center gap-2 text-xs text-gray-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={tplIsPublic}
+                onChange={(e) => setTplIsPublic(e.target.checked)}
+                className="rounded border-gray-300 text-blue-600"
+              />
+              Make template public to all workspace members
+            </label>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setSaveTemplateOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" disabled={isSavingTemplate}>
+                {isSavingTemplate ? "Saving..." : "Save Template"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Save Selected Fields as Reusable Field Group Modal */}
+      <Dialog
+        open={!!saveGroupFields}
+        onOpenChange={(o) => !o && setSaveGroupFields(null)}
+      >
+        <DialogContent className="max-w-md bg-white">
+          <DialogHeader>
+            <DialogTitle>Save as Reusable Field Group</DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!saveGroupFields || !groupName.trim()) return;
+              await createGroup({
+                name: groupName.trim(),
+                description: groupDesc.trim() || undefined,
+                fields: JSON.parse(JSON.stringify(saveGroupFields)),
+              });
+              setSaveGroupFields(null);
+              setSelectedFieldIds([]);
+            }}
+            className="space-y-4"
+          >
+            <p className="text-xs text-gray-500">
+              Saving {saveGroupFields?.length || 0} selected{" "}
+              {saveGroupFields?.length === 1 ? "field" : "fields"} with all
+              coordinates, validation, and display settings.
+            </p>
+            <div>
+              <label className="text-xs font-medium text-gray-700 block mb-1">
+                Group Name
+              </label>
+              <Input
+                value={groupName}
+                onChange={(e) => setGroupName(e.target.value)}
+                placeholder="e.g. Contact Information Block"
+                required
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-gray-700 block mb-1">
+                Description
+              </label>
+              <textarea
+                value={groupDesc}
+                onChange={(e) => setGroupDesc(e.target.value)}
+                rows={3}
+                placeholder="Optional description..."
+                className="w-full rounded-md border border-gray-200 px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setSaveGroupFields(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" disabled={isCreatingGroup}>
+                {isCreatingGroup ? "Saving..." : "Save Group"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

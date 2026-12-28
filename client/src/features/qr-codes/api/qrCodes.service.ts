@@ -16,7 +16,9 @@ export const qrCodesService = {
     format: QrDownloadFormat,
     filename: string,
   ) => {
-    const res = await api.get(`/forms/${formId}/qr/download?format=${format}`, {
+    const query =
+      format === "poster" ? "format=pdf&poster=true" : `format=${format}`;
+    const res = await api.get(`/forms/${formId}/qr/download?${query}`, {
       responseType: "blob",
     });
     const url = window.URL.createObjectURL(res.data);

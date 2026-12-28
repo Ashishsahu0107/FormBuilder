@@ -3,12 +3,15 @@ import { QRCodeSVG } from "qrcode.react";
 import toast from "react-hot-toast";
 import {
   Copy,
+  Download,
   ExternalLink,
   Globe,
   PauseCircle,
   PlayCircle,
+  Printer,
   Settings2,
 } from "lucide-react";
+import { qrCodesService } from "@/features/qr-codes/api/qrCodes.service";
 import {
   Dialog,
   DialogContent,
@@ -243,6 +246,43 @@ export function ShareDialog({
                   <ExternalLink className="w-4 h-4" />
                 </Button>
               </div>
+              {formId && (
+                <div className="pt-3 flex flex-wrap justify-center gap-2">
+                  {(["png", "svg", "pdf"] as const).map((fmt) => (
+                    <Button
+                      key={fmt}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        qrCodesService.downloadQr(
+                          formId,
+                          fmt,
+                          `${formSlug || "form"}-qr.${fmt}`,
+                        )
+                      }
+                      className="h-7 px-2.5 text-[11px] uppercase gap-1"
+                    >
+                      <Download className="w-3 h-3" /> {fmt}
+                    </Button>
+                  ))}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      qrCodesService.downloadQr(
+                        formId,
+                        "poster",
+                        `${formSlug || "form"}-poster.pdf`,
+                      )
+                    }
+                    className="h-7 px-2.5 text-[11px] gap-1 text-blue-600 border-blue-200 hover:bg-blue-50"
+                  >
+                    <Printer className="w-3 h-3" /> QR Poster
+                  </Button>
+                </div>
+              )}
             </div>
           </TabsContent>
 

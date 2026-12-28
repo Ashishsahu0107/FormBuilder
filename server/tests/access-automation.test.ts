@@ -294,4 +294,65 @@ describe("Advanced Form Access, Offline & Automation Suite", () => {
     expect(otherHist.status).toBe(200);
     expect(otherHist.body.data.items.length).toBe(0);
   });
+
+  it("supports QR customization, printable poster PDF, analytics metrics, and rejects regenerated QR tokens", async () => {
+    // Reopen form first so public route is ACTIVE
+    await request(app)
+      .post(`/api/forms/${formId}/reopen`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({});
+
+    const customRes = await request(app)
+      .patch(`/api/forms/${formId}/qr`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({
+        enabled: true,
+        fgColor: "#1d4ed8",
+        bgColor: "#f8fafc",
+        size: 360,
+        posterTitle: "Event Check-In",
+        posterSubtitle: "Scan with your phone",
+      });
+    expect(customRes.status).toBe(200);
+    expect(customRes.body.data.fgColor).toBe("#1d4ed8");
+    expect(customRes.body.data.bgColor).toBe("#f8fafc");
+    expect(customRes.body.data.size).toBe(360);
+    expect(customRes.body.data.svg).toContain("#1d4ed8");
+    expect(typeof customRes.body.data.overallConversionRate).toBe("number");
+
+    const oldToken = customRes.body.data.token;
+
+    // Printable QR Poster PDF download
+    const posterRes = await request(app)
+      .get(`/api/forms/${formId}/qr/download?format=pdf&poster=true`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .buffer(true)
+      .parse((res: any, cb: any) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (c: Buffer) => chunks.push(c));
+        res.on("end", () => cb(null, Buffer.concat(chunks)));
+      });
+    expect(posterRes.status).toBe(200);
+    expect(posterRes.headers["content-type"]).toContain("application/pdf");
+    expect(posterRes.body.subarray(0, 5).toString()).toBe("%PDF-");
+
+    // Regenerate token -> old token must be rejected
+    const regenRes = await request(app)
+      .patch(`/api/forms/${formId}/qr`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ regenerate: true });
+    expect(regenRes.status).toBe(200);
+    expect(regenRes.body.data.token).not.toBe(oldToken);
+
+    const staleScan = await request(app).get(
+      `/api/public/forms/${formSlug}?qr=${oldToken}`,
+    );
+    expect(staleScan.status).toBe(403);
+    expect(staleScan.body.reason).toBe("qr_invalid");
+
+    const freshScan = await request(app).get(
+      `/api/public/forms/${formSlug}?qr=${regenRes.body.data.token}`,
+    );
+    expect(freshScan.status).toBe(200);
+  });
 });

@@ -36,7 +36,8 @@ export type FieldType =
   // Special
   | "hidden"
   | "repeater"
-  | "calculation";
+  | "calculation"
+  | "table";
 
 export interface FieldOption {
   label: string;
@@ -104,6 +105,78 @@ export interface LogicAction {
   message?: string;
 }
 
+export type TableColumnType =
+  | "text"
+  | "number"
+  | "email"
+  | "date"
+  | "select"
+  | "checkbox";
+
+export interface TableColumnConfig {
+  id: string;
+  name: string;
+  label: string;
+  type: TableColumnType;
+  width?: string;
+  required?: boolean;
+  placeholder?: string;
+  options?: FieldOption[];
+  alignment?: "left" | "center" | "right";
+}
+
+export interface TableFieldConfig {
+  columns: TableColumnConfig[];
+  rowMode: "fixed" | "dynamic";
+  fixedRows?: number;
+  minRows?: number;
+  maxRows?: number;
+  showHeader?: boolean;
+  bordered?: boolean;
+  alignment?: "left" | "center" | "right";
+  cellPadding?: "compact" | "normal" | "relaxed";
+  rowHeight?: number;
+  addButtonText?: string;
+}
+
+export interface LiveDisplaySettings {
+  inputStyle?: "default" | "outlined" | "underline" | "filled";
+  labelPosition?: "top" | "left";
+  width?: "full" | "half" | "third";
+  alignment?: "left" | "center" | "right";
+  rows?: number;
+  optionsLayout?: "vertical" | "horizontal";
+  bordered?: boolean;
+  showHeader?: boolean;
+  cellPadding?: "compact" | "normal" | "relaxed";
+  rowHeight?: number;
+}
+
+export type PrintDisplayStyle =
+  | "writing_line"
+  | "char_boxes"
+  | "rectangle_box"
+  | "table_cell"
+  | "blank_area"
+  | "checkbox"
+  | "signature_area"
+  | "photo_placeholder";
+
+export interface PrintDisplaySettings {
+  displayStyle?: PrintDisplayStyle;
+  width?: "full" | "half" | "third" | "quarter" | "custom";
+  customWidthPct?: number;
+  height?: number;
+  labelPosition?: "top" | "left" | "hidden";
+  alignment?: "left" | "center" | "right";
+  borderStyle?: "solid" | "dashed" | "dotted" | "none";
+  lineSpacing?: number;
+  charBoxes?: number;
+  lines?: number;
+  tableRows?: number;
+  tableCols?: number;
+}
+
 export interface FormField {
   id: string;
   type: FieldType;
@@ -134,7 +207,13 @@ export interface FormField {
     colSpan?: number;
     customWidth?: number;
     minHeight?: number;
+    xPct?: number;
+    yPx?: number;
+    widthPct?: number;
   };
+  liveDisplay?: LiveDisplaySettings;
+  printDisplay?: PrintDisplaySettings;
+  tableConfig?: TableFieldConfig;
 }
 
 export interface FormSection {
@@ -183,6 +262,15 @@ export interface FormSettings {
     customHeight?: number;
     margins?: { top: number; right: number; bottom: number; left: number };
     zoom?: number;
+    snapToGrid?: boolean;
+  };
+  headingSettings?: {
+    subtitle?: string;
+    organization?: string;
+    alignment?: "left" | "center" | "right";
+    fontSize?: number;
+    fontWeight?: "400" | "500" | "600" | "700";
+    spacing?: "compact" | "normal" | "relaxed";
   };
 }
 

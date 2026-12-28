@@ -22,7 +22,11 @@ import workflowRoutes from "@/modules/workflow/workflow.routes";
 import publicRoutes from "@/modules/public/public.routes";
 import submissionsRoutes from "@/modules/submissions/submissions.routes";
 import templatesRoutes from "@/modules/templates/templates.routes";
+import fieldGroupsRoutes from "@/modules/field-groups/field-groups.routes";
 import dashboardRoutes from "@/modules/dashboard/dashboard.routes";
+import analyticsRoutes from "@/modules/analytics/analytics.routes";
+import auditRoutes from "@/modules/audit/audit.routes";
+import uiConfigRoutes from "@/modules/ui-config/ui-config.routes";
 import themesRoutes, { formThemeRouter } from "@/modules/themes/themes.routes";
 import automationsRoutes from "@/modules/automations/automations.routes";
 import printRoutes from "@/modules/print/print.routes";
@@ -51,7 +55,18 @@ export function createApp() {
 
   // Prevent stale browser/304 caching on authenticated dynamic API responses
   app.use(
-    ["/api/auth", "/api/forms", "/api/dashboard", "/api/admin", "/api/print-history"],
+    [
+      "/api/auth",
+      "/api/forms",
+      "/api/templates",
+      "/api/field-groups",
+      "/api/dashboard",
+      "/api/analytics",
+      "/api/audit-logs",
+      "/api/ui-config",
+      "/api/admin",
+      "/api/print-history",
+    ],
     (_req, res, next) => {
       res.setHeader(
         "Cache-Control",
@@ -135,7 +150,11 @@ export function createApp() {
   app.use("/api/forms/:id", automationsRoutes);
   app.use("/api/forms/:id/submissions", submissionsRoutes);
   app.use("/api/templates", templatesRoutes);
+  app.use("/api/field-groups", fieldGroupsRoutes);
   app.use("/api/dashboard", dashboardRoutes);
+  app.use("/api/analytics", analyticsRoutes);
+  app.use("/api/audit-logs", auditRoutes);
+  app.use("/api/ui-config", uiConfigRoutes);
   app.use("/api/themes", themesRoutes);
   app.use("/api/admin", adminRoutes);
   app.use("/api/webhooks/payments", paymentWebhooksRoutes);

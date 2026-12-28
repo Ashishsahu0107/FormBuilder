@@ -1,4 +1,8 @@
 import api from "@/shared/api/client";
+import type {
+  WorkflowAutomationItem,
+  WorkflowExecutionItem,
+} from "../types/automation.types";
 
 export const automationService = {
   getEmailAutomations: (formId: string) =>
@@ -35,4 +39,39 @@ export const automationService = {
     api.patch(`/schedules/${scheduleId}`, data),
   cancelSchedule: (scheduleId: string) =>
     api.delete(`/schedules/${scheduleId}`),
+
+  // Visual No-Code Workflows
+  getWorkflows: (formId: string) =>
+    api.get<{ success: boolean; data: WorkflowAutomationItem[] }>(
+      `/forms/${formId}/workflows`,
+    ),
+  createWorkflow: (formId: string, data: Partial<WorkflowAutomationItem>) =>
+    api.post<{ success: boolean; data: WorkflowAutomationItem }>(
+      `/forms/${formId}/workflows`,
+      data,
+    ),
+  updateWorkflow: (
+    formId: string,
+    workflowId: string,
+    data: Partial<WorkflowAutomationItem>,
+  ) =>
+    api.patch<{ success: boolean; data: WorkflowAutomationItem }>(
+      `/forms/${formId}/workflows/${workflowId}`,
+      data,
+    ),
+  deleteWorkflow: (formId: string, workflowId: string) =>
+    api.delete(`/forms/${formId}/workflows/${workflowId}`),
+  testWorkflow: (
+    formId: string,
+    workflowId: string,
+    sampleData: Record<string, unknown>,
+  ) =>
+    api.post<{ success: boolean; data: WorkflowExecutionItem }>(
+      `/forms/${formId}/workflows/${workflowId}/test`,
+      { sampleData },
+    ),
+  getWorkflowExecutions: (formId: string) =>
+    api.get<{ success: boolean; data: WorkflowExecutionItem[] }>(
+      `/forms/${formId}/workflows/executions`,
+    ),
 };

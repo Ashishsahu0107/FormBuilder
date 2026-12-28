@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { Plus } from "lucide-react";
 import { AdminLayout } from "@/features/admin/components/AdminLayout";
+import { SkeletonCardGrid } from "@/shared/components/ui/skeleton";
 import { adminService } from "@/features/admin/api/admin.service";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
@@ -102,9 +103,7 @@ export function AdminPlansPage() {
         </form>
 
         {isLoading ? (
-          <div className="p-8 text-center text-sm text-gray-400">
-            Loading plans...
-          </div>
+          <SkeletonCardGrid count={4} columnsClass="grid-cols-1 md:grid-cols-4" />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             {plans.map((p: any) => (

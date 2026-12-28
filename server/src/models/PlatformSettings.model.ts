@@ -20,6 +20,11 @@ export interface IPlatformSettings {
   razorpayKeyId?: string;
   encryptedRazorpaySecret?: string;
   encryptedRazorpayWebhookSecret?: string;
+  auditRetention?: {
+    retentionDays: number;
+    archiveAfterDays: number;
+    autoArchiveEnabled: boolean;
+  };
   updatedAt: Date;
 }
 
@@ -38,6 +43,18 @@ const PlatformSettingsSchema = new Schema<IPlatformSettings>(
     maxUploadSizeMB: { type: Number, default: 10 },
     seoTitle: { type: String, default: "FormBuilder — Enterprise Form Platform" },
     seoDescription: { type: String },
+    auditRetention: {
+      type: {
+        retentionDays: { type: Number, default: 365 },
+        archiveAfterDays: { type: Number, default: 90 },
+        autoArchiveEnabled: { type: Boolean, default: true },
+      },
+      default: {
+        retentionDays: 365,
+        archiveAfterDays: 90,
+        autoArchiveEnabled: true,
+      },
+    },
     stripePublicKey: { type: String },
     encryptedStripeSecret: { type: String },
     encryptedStripeWebhookSecret: { type: String },

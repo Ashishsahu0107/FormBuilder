@@ -19,6 +19,7 @@ import { formsService } from "@/features/forms/api/forms.service";
 import { printService } from "@/features/form-builder/api/print.service";
 import { Button } from "@/shared/components/ui/button";
 import { Badge } from "@/shared/components/ui/badge";
+import { SubmissionDetailSkeleton } from "@/features/submissions/components/SubmissionsSkeleton";
 import { Input } from "@/shared/components/ui/input";
 
 export function SubmissionDetailPage() {
@@ -86,11 +87,7 @@ export function SubmissionDetailPage() {
   };
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center text-sm text-gray-500">
-        Loading response details...
-      </div>
-    );
+    return <SubmissionDetailSkeleton />;
   }
 
   if (!submission) {
@@ -102,10 +99,17 @@ export function SubmissionDetailPage() {
   }
 
   // Build field label map from form schema
-  const fieldMap = new Map<string, { label: string; type: string }>();
+  const fieldMap = new Map<
+    string,
+    { label: string; type: string; tableConfig?: any }
+  >();
   for (const sec of form?.currentVersion?.schema?.sections || []) {
     for (const f of sec.fields || []) {
-      fieldMap.set(f.id, { label: f.label || f.name, type: f.type });
+      fieldMap.set(f.id, {
+        label: f.label || f.name,
+        type: f.type,
+        tableConfig: f.tableConfig,
+      });
     }
   }
 
@@ -280,6 +284,64 @@ export function SubmissionDetailPage() {
                             Download
                           </a>
                         )}
+                      </div>
+                    ) : Array.isArray(val) &&
+                      val.length > 0 &&
+                      typeof val[0] === "object" &&
+                      val[0] !== null ? (
+                      <div className="overflow-x-auto rounded-lg border border-gray-200 mt-1">
+                        <table className="w-full border-collapse text-xs">
+                          <thead>
+                            <tr className="bg-gray-50">
+                              {(
+                                meta?.tableConfig?.columns ||
+                                Object.keys(val[0]).map((k) => ({
+                                  id: k,
+                                  name: k,
+                                  label: k,
+                                }))
+                              ).map((col: any) => (
+                                <th
+                                  key={col.id || col.name}
+                                  className="border-b border-r last:border-r-0 border-gray-200 px-2.5 py-1.5 text-left font-semibold text-gray-700"
+                                >
+                                  {col.label || col.name}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {val.map((rowObj: any, rIdx: number) => (
+                              <tr key={rIdx} className="border-b last:border-b-0 border-gray-100">
+                                {(
+                                  meta?.tableConfig?.columns ||
+                                  Object.keys(val[0]).map((k) => ({
+                                    id: k,
+                                    name: k,
+                                    label: k,
+                                  }))
+                                ).map((col: any) => {
+                                  const colKey = col.name || col.id;
+                                  const cVal = rowObj?.[colKey];
+                                  return (
+                                    <td
+                                      key={colKey}
+                                      className="border-r last:border-r-0 border-gray-100 px-2.5 py-1.5 text-gray-800"
+                                    >
+                                      {typeof cVal === "boolean"
+                                        ? cVal
+                                          ? "Yes"
+                                          : "No"
+                                        : cVal !== undefined && cVal !== null
+                                          ? String(cVal)
+                                          : "—"}
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
                       </div>
                     ) : Array.isArray(val) ? (
                       <div className="text-sm text-gray-900">

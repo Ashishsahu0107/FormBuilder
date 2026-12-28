@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, Trash2, Settings2, ShieldCheck, Sliders } from "lucide-react";
+import { Plus, Trash2, Settings2, ShieldCheck, Sliders, Layout } from "lucide-react";
 import { Input } from "@/shared/components/ui/input";
 import { Label } from "@/shared/components/ui/label";
 import { Button } from "@/shared/components/ui/button";
@@ -9,6 +9,8 @@ import {
   TabsTrigger,
   TabsContent,
 } from "@/shared/components/ui/tabs";
+import { DisplaySettingsPanel } from "./DisplaySettingsPanel";
+import { TableFieldConfigPanel } from "./TableFieldConfigPanel";
 import { detectCircularCalculations } from "@/features/form-builder/logic/calculation";
 import type {
   FormField,
@@ -32,6 +34,8 @@ interface PropertiesPanelProps {
     updates: Partial<Pick<FormSchema, "title" | "description">>,
   ) => void;
   onUpdateSettings: (updates: Partial<FormSettings>) => void;
+  onPreviewLive?: () => void;
+  onPreviewPrint?: () => void;
 }
 
 const OPTION_FIELD_TYPES = new Set([
@@ -53,6 +57,8 @@ export function PropertiesPanel({
   onUpdateSection,
   onUpdateFormMeta,
   onUpdateSettings,
+  onPreviewLive,
+  onPreviewPrint,
 }: PropertiesPanelProps) {
   const [fieldTabState, setFieldTabState] = useState<{
     fieldId?: string;
@@ -94,7 +100,7 @@ export function PropertiesPanel({
               : "text-gray-500 hover:text-gray-800"
           }`}
         >
-          {selectedField ? "Field Properties" : "Section Properties"}
+          {selectedField ? "Field Properties" : "Page Properties"}
         </button>
         <button
           type="button"
@@ -177,6 +183,116 @@ export function PropertiesPanel({
                 placeholder="https://example.com/logo.png"
                 className="h-8 text-xs"
               />
+            </div>
+
+            {/* Paper Heading Styling */}
+            <div className="pt-2 border-t border-gray-100 space-y-2.5">
+              <Label className="text-xs font-semibold text-gray-800">
+                Paper Heading
+              </Label>
+              <div className="space-y-1.5">
+                <Label className="text-xs">Subtitle (optional)</Label>
+                <Input
+                  value={schema.settings?.headingSettings?.subtitle || ""}
+                  onChange={(e) =>
+                    onUpdateSettings({
+                      headingSettings: {
+                        ...schema.settings?.headingSettings,
+                        subtitle: e.target.value,
+                      },
+                    })
+                  }
+                  placeholder="e.g. Application Form 2026"
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">Organization (optional)</Label>
+                <Input
+                  value={schema.settings?.headingSettings?.organization || ""}
+                  onChange={(e) =>
+                    onUpdateSettings({
+                      headingSettings: {
+                        ...schema.settings?.headingSettings,
+                        organization: e.target.value,
+                      },
+                    })
+                  }
+                  placeholder="e.g. Acme Corp"
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(["left", "center", "right"] as const).map((al) => (
+                  <button
+                    key={al}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({
+                        headingSettings: {
+                          ...schema.settings?.headingSettings,
+                          alignment: al,
+                        },
+                      })
+                    }
+                    className={`py-1 rounded border text-xs capitalize ${
+                      (schema.settings?.headingSettings?.alignment || "left") ===
+                      al
+                        ? "border-blue-500 bg-blue-50 text-blue-700 font-medium"
+                        : "border-gray-200 text-gray-600 hover:bg-gray-50"
+                    }`}
+                  >
+                    {al}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <Label className="text-xs">Font Size (px)</Label>
+                  <Input
+                    type="number"
+                    min={16}
+                    max={40}
+                    value={schema.settings?.headingSettings?.fontSize ?? 22}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        headingSettings: {
+                          ...schema.settings?.headingSettings,
+                          fontSize: Math.max(
+                            16,
+                            Math.min(40, Number(e.target.value) || 22),
+                          ),
+                        },
+                      })
+                    }
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Spacing</Label>
+                  <select
+                    value={
+                      schema.settings?.headingSettings?.spacing || "normal"
+                    }
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        headingSettings: {
+                          ...schema.settings?.headingSettings,
+                          spacing: e.target.value as
+                            | "compact"
+                            | "normal"
+                            | "relaxed",
+                        },
+                      })
+                    }
+                    className="w-full h-8 rounded-md border border-gray-200 px-2 text-xs bg-white"
+                  >
+                    <option value="compact">Compact</option>
+                    <option value="normal">Normal</option>
+                    <option value="relaxed">Relaxed</option>
+                  </select>
+                </div>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
@@ -287,17 +403,35 @@ export function PropertiesPanel({
           </div>
         ) : selectedField ? (
           <Tabs value={fieldTab} onValueChange={setFieldTab}>
-            <TabsList className="w-full grid grid-cols-3 mb-4 h-8">
-              <TabsTrigger value="general" className="text-xs gap-1">
+            <TabsList className="w-full grid grid-cols-4 mb-4 h-8">
+              <TabsTrigger value="general" className="text-[11px] gap-1 px-1">
                 <Sliders className="w-3 h-3" /> General
               </TabsTrigger>
-              <TabsTrigger value="validation" className="text-xs gap-1">
+              <TabsTrigger value="display" className="text-[11px] gap-1 px-1">
+                <Layout className="w-3 h-3" /> Display
+              </TabsTrigger>
+              <TabsTrigger value="validation" className="text-[11px] gap-1 px-1">
                 <ShieldCheck className="w-3 h-3" /> Rules
               </TabsTrigger>
-              <TabsTrigger value="advanced" className="text-xs gap-1">
+              <TabsTrigger value="advanced" className="text-[11px] gap-1 px-1">
                 <Settings2 className="w-3 h-3" /> More
               </TabsTrigger>
             </TabsList>
+
+            <TabsContent value="display" className="mt-0">
+              <DisplaySettingsPanel
+                field={selectedField}
+                onUpdateField={onUpdateField}
+                onPreviewLive={onPreviewLive}
+                onPreviewPrint={onPreviewPrint}
+              />
+              {selectedField.type === "table" && (
+                <TableFieldConfigPanel
+                  field={selectedField}
+                  onUpdateField={onUpdateField}
+                />
+              )}
+            </TabsContent>
 
             <TabsContent value="general" className="space-y-3.5 mt-0">
               <div className="space-y-1.5">
@@ -493,6 +627,12 @@ export function PropertiesPanel({
                   </div>
                 </div>
               )}
+              {selectedField.type === "table" && (
+                <TableFieldConfigPanel
+                  field={selectedField}
+                  onUpdateField={onUpdateField}
+                />
+              )}
             </TabsContent>
 
             <TabsContent value="validation" className="space-y-3.5 mt-0">
@@ -656,6 +796,12 @@ export function PropertiesPanel({
                   className="h-8 text-xs"
                 />
               </div>
+              {selectedField.type === "table" && (
+                <TableFieldConfigPanel
+                  field={selectedField}
+                  onUpdateField={onUpdateField}
+                />
+              )}
             </TabsContent>
 
             <TabsContent value="advanced" className="space-y-3.5 mt-0">
@@ -978,12 +1124,18 @@ export function PropertiesPanel({
                   )}
                 </div>
               )}
+              {selectedField.type === "table" && (
+                <TableFieldConfigPanel
+                  field={selectedField}
+                  onUpdateField={onUpdateField}
+                />
+              )}
             </TabsContent>
           </Tabs>
         ) : selectedSection ? (
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label className="text-xs">Section Title</Label>
+              <Label className="text-xs">Page Title</Label>
               <Input
                 value={selectedSection.title || ""}
                 onChange={(e) =>
@@ -994,7 +1146,7 @@ export function PropertiesPanel({
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Section Description</Label>
+              <Label className="text-xs">Page Description</Label>
               <textarea
                 value={selectedSection.description || ""}
                 onChange={(e) =>
@@ -1006,48 +1158,10 @@ export function PropertiesPanel({
                 className="w-full rounded-md border border-gray-200 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs">Columns Layout</Label>
-              <div className="grid grid-cols-4 gap-1.5">
-                {([1, 2, 3, 4] as const).map((col) => (
-                  <button
-                    key={col}
-                    type="button"
-                    onClick={() =>
-                      onUpdateSection(selectedSection.id, { columns: col })
-                    }
-                    className={`py-1.5 rounded border text-xs font-medium transition-colors ${
-                      (selectedSection.columns || 1) === col
-                        ? "border-blue-500 bg-blue-50 text-blue-700"
-                        : "border-gray-200 text-gray-600 hover:bg-gray-50"
-                    }`}
-                  >
-                    {col} Col
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <label className="flex items-center justify-between pt-2 border-t border-gray-100 cursor-pointer">
-              <span className="text-xs font-medium text-gray-800">
-                Collapsible Section
-              </span>
-              <input
-                type="checkbox"
-                checked={!!selectedSection.collapsible}
-                onChange={(e) =>
-                  onUpdateSection(selectedSection.id, {
-                    collapsible: e.target.checked,
-                  })
-                }
-                className="h-4 w-4 rounded border-gray-300 text-blue-600"
-              />
-            </label>
           </div>
         ) : (
           <div className="text-center py-12 text-xs text-gray-400">
-            Select a field or section on the canvas to edit its properties.
+            Select a field or paper on the canvas to edit its properties.
           </div>
         )}
       </div>

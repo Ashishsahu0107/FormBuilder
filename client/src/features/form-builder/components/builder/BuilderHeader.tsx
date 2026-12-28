@@ -21,9 +21,11 @@ import {
   Printer,
   ChevronDown,
   FileDown,
+  BookmarkPlus,
 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { Badge } from "@/shared/components/ui/badge";
+import { useUiConfig } from "@/shared/hooks/useUiConfig";
 import type { FormStatus } from "@/features/form-builder/types/schema";
 import type { SaveStatus } from "../../hooks/useFormBuilder";
 
@@ -49,6 +51,7 @@ interface BuilderHeaderProps {
   onOpenLogic?: () => void;
   onOpenPages?: () => void;
   onOpenAutomations?: () => void;
+  onSaveAsTemplate?: () => void;
   onSave: () => void;
   onOpenSettings: () => void;
   onWorkflowAction?: (
@@ -56,15 +59,6 @@ interface BuilderHeaderProps {
   ) => void;
 }
 
-const STATUS_BADGE_MAP: Record<FormStatus, string> = {
-  DRAFT: "bg-gray-100 text-gray-700 border-gray-300",
-  UNDER_REVIEW: "bg-amber-50 text-amber-700 border-amber-300",
-  APPROVED: "bg-blue-50 text-blue-700 border-blue-300",
-  PUBLISHED: "bg-indigo-50 text-indigo-700 border-indigo-300",
-  ACTIVE: "bg-emerald-50 text-emerald-700 border-emerald-300",
-  DEACTIVATED: "bg-orange-50 text-orange-700 border-orange-300",
-  ARCHIVED: "bg-red-50 text-red-700 border-red-300",
-};
 
 export function BuilderHeader({
   title,
@@ -76,7 +70,6 @@ export function BuilderHeader({
   canUndo,
   canRedo,
   isWorkflowLoading,
-  userRole,
   onTitleChange,
   onBack,
   onUndo,
@@ -88,17 +81,19 @@ export function BuilderHeader({
   onOpenLogic,
   onOpenPages,
   onOpenAutomations,
+  onSaveAsTemplate,
   onSave,
   onOpenSettings,
   onWorkflowAction,
 }: BuilderHeaderProps) {
   const [editingTitle, setEditingTitle] = useState(false);
   const [printMenuOpen, setPrintMenuOpen] = useState(false);
+  const { getFormStatusMeta, can } = useUiConfig();
 
-  const isApprover =
-    userRole === "ADMIN" ||
-    userRole === "SUPER_ADMIN" ||
-    userRole === "APPROVER";
+  const statusMeta = getFormStatusMeta(status);
+  const allowedTransitions = statusMeta.allowedTransitions || [];
+  const canApprove =
+    allowedTransitions.includes("approve") || can("canApproveForm");
 
   return (
     <header className="h-14 bg-white border-b border-gray-200 px-4 flex items-center justify-between gap-4 shrink-0 z-20">
@@ -140,9 +135,9 @@ export function BuilderHeader({
 
           <Badge
             variant="outline"
-            className={`text-xs font-medium shrink-0 ${STATUS_BADGE_MAP[status] || ""}`}
+            className={`text-xs font-medium shrink-0 ${statusMeta.badgeClass}`}
           >
-            {status.replace(/_/g, " ")}
+            {statusMeta.label}
           </Badge>
 
           <span className="hidden md:inline-flex items-center gap-1 text-xs shrink-0">
@@ -338,6 +333,19 @@ export function BuilderHeader({
           </div>
         )}
 
+        {onSaveAsTemplate && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onSaveAsTemplate}
+            className="gap-1.5"
+            title="Save form as reusable template"
+          >
+            <BookmarkPlus className="w-4 h-4 text-blue-600" />
+            <span className="hidden xl:inline">Save Template</span>
+          </Button>
+        )}
+
         <Button
           variant="outline"
           size="sm"
@@ -375,7 +383,7 @@ export function BuilderHeader({
           </Button>
         )}
 
-        {onWorkflowAction && status === "UNDER_REVIEW" && isApprover && (
+        {onWorkflowAction && status === "UNDER_REVIEW" && canApprove && (
           <Button
             size="sm"
             onClick={() => onWorkflowAction("approve")}

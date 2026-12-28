@@ -10,6 +10,7 @@ import { Submission } from "@/models/Submission.model";
 import { retryWebhookLog } from "@/utils/automation-dispatcher";
 import { validateWebhookUrl } from "@/utils/ssrf-guard";
 import { sendSuccess, sendError } from "@/utils/response";
+import workflowAutomationRoutes from "./automations.workflow.routes";
 
 const router = Router({ mergeParams: true });
 
@@ -425,5 +426,7 @@ router.patch(
     );
   },
 );
+
+router.use(workflowAutomationRoutes);
 
 export default router;

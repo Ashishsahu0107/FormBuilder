@@ -31,7 +31,11 @@ export const authService = {
   resendOtp: (payload: ResendOtpRequest) =>
     api.post<ApiResponse<OtpDispatchResponse>>("/auth/resend-otp", payload),
 
-  logout: () => api.post<ApiResponse<null>>("/auth/logout"),
+  logout: (refreshToken?: string) =>
+    api.post<ApiResponse<null>>("/auth/logout", { refreshToken }),
+
+  refresh: (refreshToken?: string) =>
+    api.post<ApiResponse<AuthResponse>>("/auth/refresh", { refreshToken }),
 
   forgotPassword: (email: string) =>
     api.post<ApiResponse<{ resetToken: string }>>("/auth/forgot-password", {
