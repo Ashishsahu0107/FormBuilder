@@ -4,7 +4,6 @@ import { v4 as uuidv4 } from "uuid";
 import { Form } from "@/models/Form.model";
 import { FormVersion } from "@/models/FormVersion.model";
 import { FormApproval } from "@/models/FormApproval.model";
-import { AuditLog } from "@/models/AuditLog.model";
 import {
   authenticate,
   AuthRequest,
@@ -13,23 +12,13 @@ import {
 import { sendSuccess, sendError } from "@/utils/response";
 import { dispatchFormLifecycleWebhook } from "@/utils/automation-dispatcher";
 import { enqueueWorkflowTrigger } from "@/utils/workflow-engine";
+import {
+  logWorkflowAction,
+  notifyApprovalStakeholders,
+} from "./workflow.helpers";
 
 const router = Router({ mergeParams: true });
-
-const logAction = async (
-  formId: string,
-  action: string,
-  userId: string,
-  details?: string,
-) => {
-  await AuditLog.create({
-    resourceId: formId,
-    resource: "FORM",
-    action,
-    userId,
-    details: details ? { message: details } : undefined,
-  });
-};
+const logAction = logWorkflowAction;
 
 // POST /api/forms/:id/submit-review
 router.post(
@@ -39,16 +28,98 @@ router.post(
     try {
       const form = await Form.findOne({ _id: req.params.id, deletedAt: null });
       if (!form) return sendError(res, "Form not found", 404);
-      if (form.createdBy.toString() !== req.user!.id)
+      const isAdmin =
+        req.user!.role === "SUPER_ADMIN" || req.user!.role === "ADMIN";
+      if (!isAdmin && form.createdBy.toString() !== req.user!.id) {
         return sendError(res, "Unauthorized", 403);
+      }
 
       const version = await FormVersion.findOne({ _id: form.currentVersionId });
-      if (!version || version.status !== "DRAFT")
+      if (
+        !version ||
+        (!["DRAFT", "REJECTED"].includes(version.status) &&
+          form.status !== "REJECTED")
+      ) {
         return sendError(
           res,
-          "Only DRAFT versions can be submitted for review",
+          "Only DRAFT or REJECTED forms can be submitted for approval",
           400,
         );
+      }
+
+      const prevStatus =
+        form.status === "REJECTED" ? "REJECTED" : version.status;
+      const comment =
+        typeof req.body?.comment === "string"
+          ? req.body.comment.trim().slice(0, 1000)
+          : undefined;
+
+      version.status = "SUBMITTED";
+      await version.save();
+
+      form.status = "SUBMITTED";
+      await form.save();
+
+      await FormApproval.create({
+        formId: form.id,
+        versionId: version.id,
+        action: prevStatus === "REJECTED" ? "RESUBMITTED" : "SUBMITTED",
+        fromStatus: prevStatus,
+        toStatus: "SUBMITTED",
+        comment,
+        by: req.user!.id,
+      });
+      await logAction(form.id, "SUBMIT_REVIEW", req.user!.id, comment);
+      await notifyApprovalStakeholders({
+        formId: form.id,
+        formTitle: form.title,
+        ownerId: String(form.createdBy),
+        actorId: req.user!.id,
+        title:
+          prevStatus === "REJECTED"
+            ? "Form Resubmitted for Approval"
+            : "Form Submitted for Approval",
+        message: `"${form.title}" has been ${prevStatus === "REJECTED" ? "resubmitted" : "submitted"} for review.`,
+        type: "info",
+        notifyReviewers: true,
+      }).catch(() => {});
+      enqueueWorkflowTrigger({
+        form,
+        triggerType: "approval_pending",
+        idempotencyKey: `approval_pending_${version.id}_${Date.now()}`,
+      }).catch(() => {});
+
+      return sendSuccess(
+        res,
+        { status: form.status },
+        "Form submitted for approval",
+      );
+    } catch (error) {
+      console.error("[POST /workflow/submit-review]", error);
+      return sendError(res, "Failed to submit form");
+    }
+  },
+);
+
+// POST /api/forms/:id/start-review
+router.post(
+  "/:id/start-review",
+  authenticate,
+  authorize("SUPER_ADMIN", "ADMIN", "APPROVER"),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const form = await Form.findOne({ _id: req.params.id, deletedAt: null });
+      if (!form) return sendError(res, "Form not found", 404);
+
+      const version = await FormVersion.findOne({ _id: form.currentVersionId });
+      if (!version || version.status !== "SUBMITTED") {
+        return sendError(res, "Only SUBMITTED forms can move to Under Review", 400);
+      }
+
+      const comment =
+        typeof req.body?.comment === "string"
+          ? req.body.comment.trim().slice(0, 1000)
+          : undefined;
 
       version.status = "UNDER_REVIEW";
       await version.save();
@@ -59,20 +130,28 @@ router.post(
       await FormApproval.create({
         formId: form.id,
         versionId: version.id,
-        action: "SUBMITTED_FOR_REVIEW",
+        action: "UNDER_REVIEW",
+        fromStatus: "SUBMITTED",
+        toStatus: "UNDER_REVIEW",
+        comment,
         by: req.user!.id,
       });
-      await logAction(form.id, "SUBMIT_REVIEW", req.user!.id);
-      enqueueWorkflowTrigger({
-        form,
-        triggerType: "approval_pending",
-        idempotencyKey: `approval_pending_${version.id}_${Date.now()}`,
+      await logAction(form.id, "START_REVIEW", req.user!.id, comment);
+      await notifyApprovalStakeholders({
+        formId: form.id,
+        formTitle: form.title,
+        ownerId: String(form.createdBy),
+        actorId: req.user!.id,
+        title: "Form Under Review",
+        message: `"${form.title}" is now under review.`,
+        type: "info",
+        notifyOwner: true,
       }).catch(() => {});
 
-      return sendSuccess(res, null, "Form submitted for review");
+      return sendSuccess(res, { status: form.status }, "Form is now under review");
     } catch (error) {
-      console.error("[POST /workflow/submit-review]", error);
-      return sendError(res, "Failed to submit form");
+      console.error("[POST /workflow/start-review]", error);
+      return sendError(res, "Failed to start review");
     }
   },
 );
@@ -87,9 +166,23 @@ router.post(
       const form = await Form.findOne({ _id: req.params.id, deletedAt: null });
       if (!form) return sendError(res, "Form not found", 404);
 
+      if (
+        req.user!.role === "APPROVER" &&
+        String(form.createdBy) === req.user!.id
+      ) {
+        return sendError(res, "You cannot approve your own form", 403);
+      }
+
       const version = await FormVersion.findOne({ _id: form.currentVersionId });
-      if (!version || version.status !== "UNDER_REVIEW")
-        return sendError(res, "Form is not under review", 400);
+      if (!version || !["SUBMITTED", "UNDER_REVIEW"].includes(version.status)) {
+        return sendError(res, "Form is not pending approval", 400);
+      }
+
+      const prevStatus = version.status;
+      const comment =
+        typeof req.body?.comment === "string"
+          ? req.body.comment.trim().slice(0, 1000)
+          : undefined;
 
       version.status = "APPROVED";
       version.approvedBy = req.user!.id;
@@ -102,17 +195,29 @@ router.post(
         formId: form.id,
         versionId: version.id,
         action: "APPROVED",
-        comment: req.body?.comment,
+        fromStatus: prevStatus,
+        toStatus: "APPROVED",
+        comment,
         by: req.user!.id,
       });
-      await logAction(form.id, "APPROVE", req.user!.id, req.body?.comment);
+      await logAction(form.id, "APPROVE", req.user!.id, comment);
+      await notifyApprovalStakeholders({
+        formId: form.id,
+        formTitle: form.title,
+        ownerId: String(form.createdBy),
+        actorId: req.user!.id,
+        title: "Form Approved",
+        message: `"${form.title}" has been approved and is ready to publish.`,
+        type: "success",
+        notifyOwner: true,
+      }).catch(() => {});
       enqueueWorkflowTrigger({
         form,
         triggerType: "form_approved",
         idempotencyKey: `form_approved_${version.id}_${Date.now()}`,
       }).catch(() => {});
 
-      return sendSuccess(res, null, "Form approved");
+      return sendSuccess(res, { status: form.status }, "Form approved");
     } catch (error) {
       console.error("[POST /workflow/approve]", error);
       return sendError(res, "Failed to approve form");
@@ -127,40 +232,153 @@ router.post(
   authorize("SUPER_ADMIN", "ADMIN", "APPROVER"),
   async (req: AuthRequest, res: Response) => {
     try {
-      if (!req.body?.comment)
-        return sendError(res, "Comment is required for rejection", 400);
+      const comment =
+        typeof req.body?.comment === "string" ? req.body.comment.trim() : "";
+      if (!comment) {
+        return sendError(res, "Rejection reason is required", 400);
+      }
 
       const form = await Form.findOne({ _id: req.params.id, deletedAt: null });
       if (!form) return sendError(res, "Form not found", 404);
 
-      const version = await FormVersion.findOne({ _id: form.currentVersionId });
-      if (!version || version.status !== "UNDER_REVIEW")
-        return sendError(res, "Form is not under review", 400);
+      if (
+        req.user!.role === "APPROVER" &&
+        String(form.createdBy) === req.user!.id
+      ) {
+        return sendError(res, "You cannot reject your own form", 403);
+      }
 
-      version.status = "DRAFT";
+      const version = await FormVersion.findOne({ _id: form.currentVersionId });
+      if (!version || !["SUBMITTED", "UNDER_REVIEW"].includes(version.status)) {
+        return sendError(res, "Form is not pending approval", 400);
+      }
+
+      const prevStatus = version.status;
+      version.status = "REJECTED";
       await version.save();
 
-      form.status = "DRAFT";
+      form.status = "REJECTED";
       await form.save();
 
       await FormApproval.create({
         formId: form.id,
         versionId: version.id,
         action: "REJECTED",
-        comment: req.body.comment,
+        fromStatus: prevStatus,
+        toStatus: "REJECTED",
+        comment: comment.slice(0, 1000),
         by: req.user!.id,
       });
-      await logAction(form.id, "REJECT", req.user!.id, req.body.comment);
+      await logAction(form.id, "REJECT", req.user!.id, comment);
+      await notifyApprovalStakeholders({
+        formId: form.id,
+        formTitle: form.title,
+        ownerId: String(form.createdBy),
+        actorId: req.user!.id,
+        title: "Form Rejected",
+        message: `"${form.title}" was rejected: ${comment.slice(0, 140)}`,
+        type: "warning",
+        notifyOwner: true,
+      }).catch(() => {});
       enqueueWorkflowTrigger({
         form,
         triggerType: "form_rejected",
         idempotencyKey: `form_rejected_${version.id}_${Date.now()}`,
       }).catch(() => {});
 
-      return sendSuccess(res, null, "Form rejected");
+      return sendSuccess(res, { status: form.status }, "Form rejected");
     } catch (error) {
       console.error("[POST /workflow/reject]", error);
       return sendError(res, "Failed to reject form");
+    }
+  },
+);
+
+// POST /api/forms/:id/approval-comment
+router.post(
+  "/:id/approval-comment",
+  authenticate,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const comment =
+        typeof req.body?.comment === "string" ? req.body.comment.trim() : "";
+      if (!comment) {
+        return sendError(res, "Comment is required", 400);
+      }
+
+      const form = await Form.findOne({ _id: req.params.id, deletedAt: null });
+      if (!form) return sendError(res, "Form not found", 404);
+
+      const isReviewer = ["SUPER_ADMIN", "ADMIN", "APPROVER"].includes(
+        req.user!.role,
+      );
+      const isOwner = String(form.createdBy) === req.user!.id;
+      if (!isReviewer && !isOwner) {
+        return sendError(res, "Unauthorized to comment on this form", 403);
+      }
+
+      const entry = await FormApproval.create({
+        formId: form.id,
+        versionId: form.currentVersionId || form.id,
+        action: "COMMENT",
+        fromStatus: form.status,
+        toStatus: form.status,
+        comment: comment.slice(0, 1000),
+        by: req.user!.id,
+      });
+
+      await notifyApprovalStakeholders({
+        formId: form.id,
+        formTitle: form.title,
+        ownerId: String(form.createdBy),
+        actorId: req.user!.id,
+        title: "New Review Comment",
+        message: `New comment on "${form.title}": ${comment.slice(0, 120)}`,
+        type: "info",
+        notifyOwner: !isOwner,
+        notifyReviewers: isOwner,
+      }).catch(() => {});
+
+      const populated = await FormApproval.findById(entry.id)
+        .populate("by", "name email role")
+        .lean();
+      return sendSuccess(res, populated, "Comment added", 201);
+    } catch (error) {
+      console.error("[POST /workflow/approval-comment]", error);
+      return sendError(res, "Failed to add comment");
+    }
+  },
+);
+
+// GET /api/forms/:id/approvals
+router.get(
+  "/:id/approvals",
+  authenticate,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const form = await Form.findOne({ _id: req.params.id, deletedAt: null });
+      if (!form) return sendError(res, "Form not found", 404);
+
+      const isReviewer = ["SUPER_ADMIN", "ADMIN", "APPROVER"].includes(
+        req.user!.role,
+      );
+      const isOwner = String(form.createdBy) === req.user!.id;
+      if (!isReviewer && !isOwner) {
+        return sendError(res, "Unauthorized to view approval history", 403);
+      }
+
+      const history = await FormApproval.find({ formId: form.id })
+        .sort({ createdAt: -1 })
+        .populate("by", "name email role")
+        .lean();
+
+      return sendSuccess(
+        res,
+        history.map((h: any) => ({ ...h, id: String(h._id) })),
+      );
+    } catch (error) {
+      console.error("[GET /workflow/approvals]", error);
+      return sendError(res, "Failed to load approval history");
     }
   },
 );

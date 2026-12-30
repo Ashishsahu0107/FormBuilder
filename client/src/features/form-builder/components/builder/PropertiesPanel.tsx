@@ -11,6 +11,7 @@ import {
 } from "@/shared/components/ui/tabs";
 import { DisplaySettingsPanel } from "./DisplaySettingsPanel";
 import { TableFieldConfigPanel } from "./TableFieldConfigPanel";
+import { PaperHeadingSettingsSection } from "./PaperHeadingSettingsSection";
 import { detectCircularCalculations } from "@/features/form-builder/logic/calculation";
 import type {
   FormField,
@@ -186,114 +187,10 @@ export function PropertiesPanel({
             </div>
 
             {/* Paper Heading Styling */}
-            <div className="pt-2 border-t border-gray-100 space-y-2.5">
-              <Label className="text-xs font-semibold text-gray-800">
-                Paper Heading
-              </Label>
-              <div className="space-y-1.5">
-                <Label className="text-xs">Subtitle (optional)</Label>
-                <Input
-                  value={schema.settings?.headingSettings?.subtitle || ""}
-                  onChange={(e) =>
-                    onUpdateSettings({
-                      headingSettings: {
-                        ...schema.settings?.headingSettings,
-                        subtitle: e.target.value,
-                      },
-                    })
-                  }
-                  placeholder="e.g. Application Form 2026"
-                  className="h-8 text-xs"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">Organization (optional)</Label>
-                <Input
-                  value={schema.settings?.headingSettings?.organization || ""}
-                  onChange={(e) =>
-                    onUpdateSettings({
-                      headingSettings: {
-                        ...schema.settings?.headingSettings,
-                        organization: e.target.value,
-                      },
-                    })
-                  }
-                  placeholder="e.g. Acme Corp"
-                  className="h-8 text-xs"
-                />
-              </div>
-              <div className="grid grid-cols-3 gap-1.5">
-                {(["left", "center", "right"] as const).map((al) => (
-                  <button
-                    key={al}
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({
-                        headingSettings: {
-                          ...schema.settings?.headingSettings,
-                          alignment: al,
-                        },
-                      })
-                    }
-                    className={`py-1 rounded border text-xs capitalize ${
-                      (schema.settings?.headingSettings?.alignment || "left") ===
-                      al
-                        ? "border-blue-500 bg-blue-50 text-blue-700 font-medium"
-                        : "border-gray-200 text-gray-600 hover:bg-gray-50"
-                    }`}
-                  >
-                    {al}
-                  </button>
-                ))}
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1">
-                  <Label className="text-xs">Font Size (px)</Label>
-                  <Input
-                    type="number"
-                    min={16}
-                    max={40}
-                    value={schema.settings?.headingSettings?.fontSize ?? 22}
-                    onChange={(e) =>
-                      onUpdateSettings({
-                        headingSettings: {
-                          ...schema.settings?.headingSettings,
-                          fontSize: Math.max(
-                            16,
-                            Math.min(40, Number(e.target.value) || 22),
-                          ),
-                        },
-                      })
-                    }
-                    className="h-8 text-xs"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Spacing</Label>
-                  <select
-                    value={
-                      schema.settings?.headingSettings?.spacing || "normal"
-                    }
-                    onChange={(e) =>
-                      onUpdateSettings({
-                        headingSettings: {
-                          ...schema.settings?.headingSettings,
-                          spacing: e.target.value as
-                            | "compact"
-                            | "normal"
-                            | "relaxed",
-                        },
-                      })
-                    }
-                    className="w-full h-8 rounded-md border border-gray-200 px-2 text-xs bg-white"
-                  >
-                    <option value="compact">Compact</option>
-                    <option value="normal">Normal</option>
-                    <option value="relaxed">Relaxed</option>
-                  </select>
-                </div>
-              </div>
-            </div>
+            <PaperHeadingSettingsSection
+              schema={schema}
+              onUpdateSettings={onUpdateSettings}
+            />
 
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1.5">

@@ -63,6 +63,7 @@ interface FormBuilderProps {
   onBack: () => void;
   onPreview: () => void;
   onDesign?: () => void;
+  onOpenApproval?: () => void;
   onWorkflowAction?: (
     action: "submit" | "approve" | "publish" | "activate" | "deactivate",
   ) => void;
@@ -79,6 +80,7 @@ export function FormBuilder({
   onSave,
   onBack,
   onDesign,
+  onOpenApproval,
   onWorkflowAction,
 }: FormBuilderProps) {
   const navigate = useNavigate();
@@ -269,7 +271,7 @@ export function FormBuilder({
         }}
         onOpenLogic={() => setLogicOpen(true)}
         onOpenPages={() => setPagesOpen(true)}
-        onOpenAutomations={() => setAutomationsOpen(true)}
+        onOpenAutomations={() => navigate(`/forms/${formId}/automations`)}
         onSaveAsTemplate={() => {
           setTplTitle(builder.schema.title || formTitle || "");
           setTplDesc(builder.schema.description || "");
@@ -285,6 +287,7 @@ export function FormBuilder({
           setPanelMode("settings");
           setMobileDrawer("properties");
         }}
+        onOpenApproval={onOpenApproval}
         onWorkflowAction={async (action) => {
           const totalFields = builder.schema.sections.reduce(
             (sum, s) => sum + (s.fields?.length || 0),
@@ -344,6 +347,10 @@ export function FormBuilder({
             onSelectSection={(secId) => {
               builder.setSelectedSectionId(secId);
               setPanelMode("element");
+            }}
+            onSelectHeading={() => {
+              setPanelMode("settings");
+              setMobileDrawer("properties");
             }}
             onSelectField={(fieldId, secId) => {
               builder.setSelectedFieldId(fieldId);

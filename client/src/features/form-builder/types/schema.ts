@@ -271,6 +271,17 @@ export interface FormSettings {
     fontSize?: number;
     fontWeight?: "400" | "500" | "600" | "700";
     spacing?: "compact" | "normal" | "relaxed";
+    textColor?: string;
+    backgroundColor?: string;
+    accentColor?: string;
+    showAccentBar?: boolean;
+    borderStyle?: "solid" | "dashed" | "none";
+    borderRadius?: number;
+    logoSize?: number;
+    widthPct?: number;
+    offsetX?: number;
+    marginTop?: number;
+    marginBottom?: number;
   };
 }
 
@@ -292,8 +303,10 @@ export interface FormSchema {
 
 export type FormStatus =
   | "DRAFT"
+  | "SUBMITTED"
   | "UNDER_REVIEW"
   | "APPROVED"
+  | "REJECTED"
   | "PUBLISHED"
   | "ACTIVE"
   | "DEACTIVATED"

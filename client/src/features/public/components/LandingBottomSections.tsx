@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ArrowRight, Check, ChevronDown } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Layers, Lock, WifiOff } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { BrandLogo } from "@/shared/components/common/BrandLogo";
 
@@ -310,7 +310,6 @@ export function LandingBottomSections({
           <span>&copy; {new Date().getFullYear()} FormFlow</span>
         </div>
       </footer>
-    </div>
     </>
   );
 }

@@ -1,14 +1,16 @@
 import { Input } from "@/shared/components/ui/input";
 import { Label } from "@/shared/components/ui/label";
-import type { PrintDisplaySettings } from "../../types/schema";
+import type { FormField, PrintDisplaySettings } from "../../types/schema";
 import { PRINT_DISPLAY_STYLE_OPTIONS } from "../../utils/display-settings";
 
 interface DisplaySettingsPrintSectionProps {
+  field: FormField;
   print: PrintDisplaySettings;
   updatePrint: (patch: Partial<PrintDisplaySettings>) => void;
 }
 
 export function DisplaySettingsPrintSection({
+  field,
   print,
   updatePrint,
 }: DisplaySettingsPrintSectionProps) {
@@ -236,5 +238,7 @@ export function DisplaySettingsPrintSection({
                 />
               </div>
             </div>
+          )}
+        </div>
   );
 }

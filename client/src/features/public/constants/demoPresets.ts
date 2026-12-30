@@ -10,8 +10,6 @@ export interface DemoPreset {
   printOverrides: Partial<PrintSettings>;
 }
 
-}
-
 export const DEMO_PRESETS: DemoPreset[] = [
   {
     id: "admission",

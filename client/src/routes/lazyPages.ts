@@ -47,6 +47,11 @@ export const FormAccessAutomationPage = lazy(() =>
     }),
   ),
 );
+export const FormAutomationsPage = lazy(() =>
+  import("@/features/automation/pages/FormAutomationsPage").then((m) => ({
+    default: m.FormAutomationsPage,
+  })),
+);
 export const AuditLogsPage = lazy(() =>
   import("@/features/audit-logs/pages/AuditLogsPage").then((m) => ({
     default: m.AuditLogsPage,

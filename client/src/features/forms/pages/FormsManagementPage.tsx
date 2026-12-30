@@ -21,6 +21,7 @@ import { formsService } from "@/features/forms/api/forms.service";
 import { workflowService } from "@/features/forms/api/workflow.service";
 import { ShareDialog } from "@/features/form-builder/components/ShareDialog";
 import { FormRowActionMenu } from "@/features/forms/components/FormRowActionMenu";
+import { ApprovalWorkflowModal } from "@/features/forms/components/ApprovalWorkflowModal";
 import { DeleteFormModal } from "@/features/form-builder/components/DeleteFormModal";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useUiConfig } from "@/shared/hooks/useUiConfig";
@@ -48,6 +49,7 @@ export function FormsManagementPage() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [shareForm, setShareForm] = useState<any>(null);
+  const [approvalForm, setApprovalForm] = useState<any>(null);
   const [formToDelete, setFormToDelete] = useState<any>(null);
   const [openMenu, setOpenMenu] = useState<{
     form: any;
@@ -194,18 +196,15 @@ export function FormsManagementPage() {
             }}
           >
             <TabsList className="bg-gray-100 p-1 rounded-xl">
-              {(tables?.forms?.filterTabs || []).map((tab) => {
-                if (tab.value === "UNDER_REVIEW" && !canApprove) return null;
-                return (
-                  <TabsTrigger
-                    key={tab.value}
-                    value={tab.value}
-                    variant="primary"
-                  >
-                    {tab.label}
-                  </TabsTrigger>
-                );
-              })}
+              {(tables?.forms?.filterTabs || []).map((tab) => (
+                <TabsTrigger
+                  key={tab.value}
+                  value={tab.value}
+                  variant="primary"
+                >
+                  {tab.label}
+                </TabsTrigger>
+              ))}
             </TabsList>
           </Tabs>
 
@@ -359,6 +358,7 @@ export function FormsManagementPage() {
                   onClose={() => setOpenMenu(null)}
                   onNavigate={navigate}
                   onApprove={handleApprove}
+                  onOpenApproval={setApprovalForm}
                   onShare={setShareForm}
                   onDuplicate={handleDuplicate}
                   onArchive={handleArchive}
@@ -410,6 +410,20 @@ export function FormsManagementPage() {
         onClose={() => setFormToDelete(null)}
         onConfirm={handleDelete}
       />
+      {approvalForm && (
+        <ApprovalWorkflowModal
+          open={true}
+          onOpenChange={(o) => !o && setApprovalForm(null)}
+          formId={approvalForm.id}
+          formTitle={approvalForm.title}
+          status={approvalForm.status}
+          availableActions={approvalForm.availableActions}
+          onStatusChanged={() => {
+            refetch();
+            invalidateDashboard();
+          }}
+        />
+      )}
     </DashboardLayout>
   );
 }

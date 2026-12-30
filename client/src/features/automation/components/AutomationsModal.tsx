@@ -33,21 +33,20 @@ import { automationService } from "@/features/automation/api/automation.service"
 import { webhooksService } from "@/features/webhooks/api/webhooks.service";
 import type { FormField } from "@/features/form-builder/types/schema";
 
-interface AutomationsModalProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+export interface AutomationsWorkspaceProps {
   formId: string;
   fields: FormField[];
   initialForm: any;
+  enabled?: boolean;
 }
 
-export function AutomationsModal({
-  open,
-  onOpenChange,
+export function AutomationsWorkspace({
   formId,
   fields,
   initialForm,
-}: AutomationsModalProps) {
+  enabled = true,
+}: AutomationsWorkspaceProps) {
+  const open = enabled;
   const queryClient = useQueryClient();
 
   // Webhook state
@@ -174,34 +173,29 @@ export function AutomationsModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl max-h-[88vh] flex flex-col p-0 overflow-hidden bg-white">
-        <DialogHeader className="px-6 py-4 border-b border-gray-200">
-          <DialogTitle className="text-base font-bold">
-            Workflows, Automations, Webhooks & Access Control
-          </DialogTitle>
-        </DialogHeader>
+    <Tabs
+      defaultValue="workflows"
+      className="flex-1 flex flex-col min-h-0"
+    >
+      <div className="bg-white border-b border-gray-200 px-4 sm:px-6 overflow-x-auto">
+        <TabsList className="inline-flex h-12 items-center gap-1.5 bg-transparent p-0">
+          <TabsTrigger value="workflows" variant="primary" className="gap-1.5 text-xs sm:text-sm px-3.5 py-2 whitespace-nowrap">
+            <GitBranch className="w-4 h-4" /> Workflows
+          </TabsTrigger>
+          <TabsTrigger value="webhooks" variant="primary" className="gap-1.5 text-xs sm:text-sm px-3.5 py-2 whitespace-nowrap">
+            <WebhookIcon className="w-4 h-4" /> Webhooks
+          </TabsTrigger>
+          <TabsTrigger value="emails" variant="primary" className="gap-1.5 text-xs sm:text-sm px-3.5 py-2 whitespace-nowrap">
+            <Mail className="w-4 h-4" /> Email Automations
+          </TabsTrigger>
+          <TabsTrigger value="access" variant="primary" className="gap-1.5 text-xs sm:text-sm px-3.5 py-2 whitespace-nowrap">
+            <Shield className="w-4 h-4" /> Access &amp; Spam
+          </TabsTrigger>
+        </TabsList>
+      </div>
 
-        <Tabs
-          defaultValue="workflows"
-          className="flex-1 flex flex-col min-h-0 overflow-hidden"
-        >
-          <TabsList className="mx-6 mt-3 grid grid-cols-4">
-            <TabsTrigger value="workflows" className="gap-1.5 text-xs">
-              <GitBranch className="w-3.5 h-3.5" /> Workflows
-            </TabsTrigger>
-            <TabsTrigger value="webhooks" className="gap-1.5 text-xs">
-              <WebhookIcon className="w-3.5 h-3.5" /> Webhooks
-            </TabsTrigger>
-            <TabsTrigger value="emails" className="gap-1.5 text-xs">
-              <Mail className="w-3.5 h-3.5" /> Email Automations
-            </TabsTrigger>
-            <TabsTrigger value="access" className="gap-1.5 text-xs">
-              <Shield className="w-3.5 h-3.5" /> Access & Spam
-            </TabsTrigger>
-          </TabsList>
-
-          <div className="flex-1 overflow-y-auto p-6">
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="max-w-7xl mx-auto">
             <TabsContent value="workflows" className="mt-0">
               <WorkflowBuilderPanel formId={formId} fields={fields} />
             </TabsContent>
@@ -475,8 +469,41 @@ export function AutomationsModal({
                 onSaveAccess={handleSaveAccess}
               />
             </TabsContent>
-          </div>
-        </Tabs>
+        </div>
+      </div>
+    </Tabs>
+  );
+}
+
+interface AutomationsModalProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  formId: string;
+  fields: FormField[];
+  initialForm: any;
+}
+
+export function AutomationsModal({
+  open,
+  onOpenChange,
+  formId,
+  fields,
+  initialForm,
+}: AutomationsModalProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="w-[95vw] sm:max-w-6xl max-h-[90vh] flex flex-col p-0 overflow-hidden bg-white">
+        <DialogHeader className="px-6 py-4 border-b border-gray-200">
+          <DialogTitle className="text-base font-bold">
+            Workflows, Automations, Webhooks &amp; Access Control
+          </DialogTitle>
+        </DialogHeader>
+        <AutomationsWorkspace
+          formId={formId}
+          fields={fields}
+          initialForm={initialForm}
+          enabled={open}
+        />
       </DialogContent>
     </Dialog>
   );

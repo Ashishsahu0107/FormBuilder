@@ -148,8 +148,13 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
 
     const query: any = { deletedAt: null };
 
-    // Non-admins can only see their own forms
-    if (req.user!.role !== "ADMIN" && req.user!.role !== "SUPER_ADMIN") {
+    // Non-admins can see their own forms; Approvers can also see forms in the review queue
+    if (req.user!.role === "APPROVER") {
+      query.$or = [
+        { createdBy: req.user!.id },
+        { status: { $in: ["SUBMITTED", "UNDER_REVIEW", "APPROVED", "REJECTED"] } },
+      ];
+    } else if (req.user!.role !== "ADMIN" && req.user!.role !== "SUPER_ADMIN") {
       query.createdBy = req.user!.id;
     }
 
@@ -211,8 +216,15 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
           share: canMutate && ["PUBLISHED", "ACTIVE"].includes(f.status),
           viewSubmissions: isOwnerOrAdmin || isApprover,
           duplicate: canMutate,
-          submitReview: canMutate && f.status === "DRAFT",
-          approve: isApprover && f.status === "UNDER_REVIEW",
+          submitReview:
+            canMutate && (f.status === "DRAFT" || f.status === "REJECTED"),
+          startReview: isApprover && f.status === "SUBMITTED",
+          approve:
+            isApprover &&
+            (f.status === "SUBMITTED" || f.status === "UNDER_REVIEW"),
+          reject:
+            isApprover &&
+            (f.status === "SUBMITTED" || f.status === "UNDER_REVIEW"),
           archive: canMutate && f.status !== "ARCHIVED",
           delete: canMutate,
         },
@@ -238,9 +250,13 @@ router.get("/:id", authenticate, async (req: AuthRequest, res: Response) => {
     if (!form) return sendError(res, "Form not found", 404);
 
     // Security check
+    const isApproverViewer =
+      req.user!.role === "APPROVER" &&
+      ["SUBMITTED", "UNDER_REVIEW", "APPROVED", "REJECTED"].includes(form.status);
     if (
       req.user!.role !== "ADMIN" &&
       req.user!.role !== "SUPER_ADMIN" &&
+      !isApproverViewer &&
       ((form.createdBy as any)._id || form.createdBy).toString() !== req.user!.id
     ) {
       return sendError(res, "Unauthorized to view this form", 403);
@@ -283,7 +299,11 @@ router.patch(
         category: form.category,
         status: form.status,
       };
-      Object.assign(form, req.body);
+      const { title, description, category, tags } = req.body;
+      if (title !== undefined) form.title = title;
+      if (description !== undefined) form.description = description;
+      if (category !== undefined) form.category = category;
+      if (tags !== undefined) form.tags = tags;
       await form.save();
 
       recordAuditEvent({

@@ -4,7 +4,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import {
   ArrowRight, Layers, Printer, QrCode, WifiOff, BarChart3, Webhook,
-  Check, Clock, Wand2, GraduationCap, Briefcase, Stethoscope, Calendar, Receipt,
+  Check, Clock, Wand2, GraduationCap, Briefcase, Stethoscope, Calendar, Receipt, Star,
 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { LandingNavbar } from "../components/LandingNavbar";

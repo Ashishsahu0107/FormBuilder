@@ -36,6 +36,7 @@ import {
   useFormFieldAnalytics,
 } from "@/features/analytics/hooks/useAnalytics";
 import type { AdvancedAnalyticsPeriod } from "@/features/analytics/types/analytics.types";
+import { Badge } from "@/shared/components/ui/badge";
 import { AnalyticsBottomSections } from "../components/AnalyticsBottomSections";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";

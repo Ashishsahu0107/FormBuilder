@@ -5,7 +5,7 @@ import { Label } from "@/shared/components/ui/label";
 import type { FormField } from "@/features/form-builder/types/schema";
 import type {
   WorkflowConditionOperator,
-  WorkflowExecutionLog,
+  WorkflowExecutionItem,
   WorkflowNode,
   WorkflowTriggerType,
 } from "../types/automation.types";
@@ -15,7 +15,7 @@ interface WorkflowNodeSettingsPanelProps {
   selectedNode: WorkflowNode | null;
   draft: { triggerType: WorkflowTriggerType; scheduledAt?: string; nodes: WorkflowNode[] };
   fields: FormField[];
-  lastTestResult: WorkflowExecutionLog | null;
+  lastTestResult: WorkflowExecutionItem | null;
   onUpdateDraft: (updater: (prev: any) => any) => void;
   onUpdateSelectedNode: (patch: Partial<WorkflowNode>) => void;
 }
@@ -31,8 +31,7 @@ export function WorkflowNodeSettingsPanel({
   const setDraft = onUpdateDraft;
   const updateSelectedNode = onUpdateSelectedNode;
   return (
-          {/* Right Node Settings */}
-          <div className="lg:col-span-4 border border-gray-200 rounded-xl p-3.5 bg-white space-y-3">
+    <div className="lg:col-span-3 border border-gray-200 rounded-xl p-3.5 bg-white space-y-3 h-fit">
             {!selectedNode ? (
               <p className="text-xs text-gray-400 text-center py-8">
                 Select a node on the canvas to configure it.
@@ -216,7 +215,7 @@ export function WorkflowNodeSettingsPanel({
                     />
                   </div>
                 )}
-                {selectedNode.config?.actionType === "send_email" && (
+                {(selectedNode.config?.actionType === "send_email") && (
                   <>
                     <div>
                       <Label className="text-xs">Recipient Email</Label>
@@ -250,25 +249,77 @@ export function WorkflowNodeSettingsPanel({
                         className="mt-1 h-8 text-xs"
                       />
                     </div>
+                    <div>
+                      <Label className="text-xs">Email Body</Label>
+                      <textarea
+                        rows={3}
+                        value={selectedNode.config?.body || ""}
+                        onChange={(e) =>
+                          updateSelectedNode({
+                            config: {
+                              ...selectedNode.config,
+                              body: e.target.value,
+                            },
+                          })
+                        }
+                        placeholder="Submission {{referenceNumber}} received for {{formTitle}}."
+                        className="mt-1 w-full rounded-md border border-gray-200 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                      />
+                      <p className="text-[10px] text-gray-400 mt-1">
+                        Variables: {"{{formTitle}}"}, {"{{referenceNumber}}"}
+                      </p>
+                    </div>
                   </>
                 )}
                 {(selectedNode.config?.actionType === "create_notification" ||
                   selectedNode.config?.actionType === "send_reminder") && (
-                  <div>
-                    <Label className="text-xs">Message</Label>
-                    <Input
-                      value={selectedNode.config?.message || ""}
-                      onChange={(e) =>
-                        updateSelectedNode({
-                          config: {
-                            ...selectedNode.config,
-                            message: e.target.value,
-                          },
-                        })
-                      }
-                      placeholder="Submission {{referenceNumber}} received."
-                      className="mt-1 h-8 text-xs"
-                    />
+                  <>
+                    <div>
+                      <Label className="text-xs">
+                        {selectedNode.config?.actionType === "send_reminder"
+                          ? "Reminder Title"
+                          : "Notification Title"}
+                      </Label>
+                      <Input
+                        value={selectedNode.config?.title || ""}
+                        onChange={(e) =>
+                          updateSelectedNode({
+                            config: {
+                              ...selectedNode.config,
+                              title: e.target.value,
+                            },
+                          })
+                        }
+                        placeholder="New submission on {{formTitle}}"
+                        className="mt-1 h-8 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs">Message</Label>
+                      <textarea
+                        rows={2}
+                        value={selectedNode.config?.message || ""}
+                        onChange={(e) =>
+                          updateSelectedNode({
+                            config: {
+                              ...selectedNode.config,
+                              message: e.target.value,
+                            },
+                          })
+                        }
+                        placeholder="Submission {{referenceNumber}} received."
+                        className="mt-1 w-full rounded-md border border-gray-200 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                      />
+                    </div>
+                  </>
+                )}
+                {selectedNode.config?.actionType === "start_approval" && (
+                  <div className="rounded-lg border border-blue-100 bg-blue-50/70 p-2.5 text-[11px] text-blue-800 space-y-1">
+                    <p className="font-semibold">Starts Approval Review</p>
+                    <p>
+                      Moves the target item into the approval queue and notifies
+                      authorized reviewers.
+                    </p>
                   </div>
                 )}
                 {selectedNode.config?.actionType ===
@@ -296,7 +347,7 @@ export function WorkflowNodeSettingsPanel({
                 )}
                 {selectedNode.config?.actionType === "assign_submission" && (
                   <div>
-                    <Label className="text-xs">Team Member User ID</Label>
+                    <Label className="text-xs">Team Member User ID or Email</Label>
                     <Input
                       value={selectedNode.config?.assigneeId || ""}
                       onChange={(e) =>
@@ -307,9 +358,13 @@ export function WorkflowNodeSettingsPanel({
                           },
                         })
                       }
-                      placeholder="User ID"
+                      placeholder="Enter user ID or email address"
                       className="mt-1 h-8 text-xs"
                     />
+                    <p className="text-[10px] text-gray-400 mt-1">
+                      Assigns incoming submissions to this team member for
+                      follow-up.
+                    </p>
                   </div>
                 )}
               </div>
@@ -327,5 +382,6 @@ export function WorkflowNodeSettingsPanel({
                 ))}
               </div>
             )}
+    </div>
   );
 }

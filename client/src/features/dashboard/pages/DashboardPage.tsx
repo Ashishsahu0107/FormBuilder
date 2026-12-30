@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   FileText,
@@ -26,6 +27,7 @@ import {
 import { DashboardLayout } from "@/features/dashboard/components/DashboardLayout";
 import { dashboardService } from "@/features/dashboard/api/dashboard.service";
 import { analyticsService } from "@/features/analytics/api/analytics.service";
+import { useUiConfig } from "@/shared/hooks/useUiConfig";
 import { Badge } from "@/shared/components/ui/badge";
 
 function getActivityMeta(action: string) {
@@ -67,6 +69,8 @@ function getActivityMeta(action: string) {
 }
 
 export function DashboardPage() {
+  const navigate = useNavigate();
+  const { getFormStatusMeta } = useUiConfig();
   const [period, setPeriod] = useState<"daily" | "weekly" | "monthly">("daily");
 
   const {
@@ -161,6 +165,44 @@ export function DashboardPage() {
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {/* Approval Progress Overview */}
+        {!overviewLoading && !overviewError && overview && (
+          <div className="bg-white rounded-xl border border-gray-200/90 px-4 py-3 shadow-xs flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <span className="text-xs font-semibold text-gray-700">
+              Approval Progress
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  ["DRAFT", overview.draftForms ?? 0],
+                  ["SUBMITTED", overview.submittedForms ?? 0],
+                  ["UNDER_REVIEW", overview.underReviewForms ?? 0],
+                  ["APPROVED", overview.approvedForms ?? 0],
+                  ["REJECTED", overview.rejectedForms ?? 0],
+                  ["PUBLISHED", overview.publishedForms ?? 0],
+                ] as const
+              ).map(([statusKey, count]) => {
+                const meta = getFormStatusMeta(statusKey);
+                return (
+                  <button
+                    key={statusKey}
+                    type="button"
+                    onClick={() => navigate(`/forms?status=${statusKey}`)}
+                    className="inline-flex items-center gap-1.5 rounded-full hover:opacity-85 transition-opacity"
+                  >
+                    <Badge
+                      variant="outline"
+                      className={`text-[11px] font-medium ${meta.badgeClass}`}
+                    >
+                      {meta.label}: {count}
+                    </Badge>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 

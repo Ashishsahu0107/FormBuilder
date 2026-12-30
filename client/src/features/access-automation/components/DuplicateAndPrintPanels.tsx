@@ -1,13 +1,19 @@
 import { useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { Download } from "lucide-react";
+import { Download, Eye } from "lucide-react";
 import { settingsService } from "@/features/settings/api/settings.service";
 import { printHistoryService } from "@/features/print-history/api/printHistory.service";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { Label } from "@/shared/components/ui/label";
 import { Badge } from "@/shared/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/components/ui/dialog";
 import { PrintHistoryTabSkeleton } from "./AccessAutomationSkeleton";
 
 export function DuplicateSettingsPanel({ formId }: { formId: string }) {

@@ -10,10 +10,10 @@ import {
 } from "@/shared/components/ui/dialog";
 import { Input } from "@/shared/components/ui/input";
 import { Label } from "@/shared/components/ui/label";
-import type { AuditLogEntry } from "../types/auditLogs.types";
+import type { AuditLogItem } from "../types/auditLogs.types";
 
 interface AuditLogDrawerAndModalProps {
-  selectedLog: AuditLogEntry | null;
+  selectedLog: AuditLogItem | null;
   onCloseDrawer: () => void;
   retentionOpen: boolean;
   onRetentionOpenChange: (open: boolean) => void;

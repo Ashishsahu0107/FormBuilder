@@ -1,10 +1,10 @@
 import { AlertTriangle, Clock } from "lucide-react";
 import { Badge } from "@/shared/components/ui/badge";
-import type { AuditLogEntry } from "../types/auditLogs.types";
+import type { AuditLogItem } from "../types/auditLogs.types";
 
 interface AuditLogTimelineProps {
-  logs: AuditLogEntry[];
-  onSelectLog: (log: AuditLogEntry) => void;
+  logs: AuditLogItem[];
+  onSelectLog: (log: AuditLogItem) => void;
 }
 
 export function AuditLogTimeline({ logs, onSelectLog }: AuditLogTimelineProps) {

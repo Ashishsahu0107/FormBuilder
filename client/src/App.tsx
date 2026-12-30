@@ -37,6 +37,7 @@ import {
   DemoPage,
   DesignPage,
   FormAccessAutomationPage,
+  FormAutomationsPage,
   FormsManagementPage,
   HelpSupportPage,
   LandingPage,
@@ -375,6 +376,16 @@ export default function App() {
                     <ProtectedRoute>
                       <Suspense fallback={<FormDesignerSkeleton />}>
                         <DesignPage />
+                      </Suspense>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/forms/:id/automations"
+                  element={
+                    <ProtectedRoute>
+                      <Suspense fallback={<AccessAutomationSkeleton />}>
+                        <FormAutomationsPage />
                       </Suspense>
                     </ProtectedRoute>
                   }

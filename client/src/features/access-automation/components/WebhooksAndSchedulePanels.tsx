@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { Trash2, Plus } from "lucide-react";
+import { AlertCircle, CheckCircle2, Plus, Trash2 } from "lucide-react";
 import { webhooksService } from "@/features/webhooks/api/webhooks.service";
 import { settingsService } from "@/features/settings/api/settings.service";
 import { Button } from "@/shared/components/ui/button";

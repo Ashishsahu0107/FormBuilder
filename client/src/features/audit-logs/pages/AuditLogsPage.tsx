@@ -481,6 +481,9 @@ export function AuditLogsPage() {
               />
             </div>
           )}
+        </div>
+      </div>
+
       <AuditLogDrawerAndModal
         selectedLog={selectedLog}
         onCloseDrawer={() => setSelectedLog(null)}

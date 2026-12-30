@@ -124,6 +124,11 @@ router.get("/", authenticate, (req: AuthRequest, res: Response) => {
         badgeClass: "bg-gray-100 text-gray-700 border-gray-300",
         allowedTransitions: role !== "VIEWER" ? ["submit", "publish"] : [],
       },
+      SUBMITTED: {
+        label: "Submitted",
+        badgeClass: "bg-sky-50 text-sky-700 border-sky-300",
+        allowedTransitions: isApprover ? ["start_review", "approve", "reject"] : [],
+      },
       UNDER_REVIEW: {
         label: "Under Review",
         badgeClass: "bg-amber-50 text-amber-700 border-amber-300",
@@ -133,6 +138,11 @@ router.get("/", authenticate, (req: AuthRequest, res: Response) => {
         label: "Approved",
         badgeClass: "bg-blue-50 text-blue-700 border-blue-300",
         allowedTransitions: role !== "VIEWER" ? ["publish"] : [],
+      },
+      REJECTED: {
+        label: "Rejected",
+        badgeClass: "bg-rose-50 text-rose-700 border-rose-300",
+        allowedTransitions: role !== "VIEWER" ? ["submit"] : [],
       },
       PUBLISHED: {
         label: "Published",
@@ -175,7 +185,10 @@ router.get("/", authenticate, (req: AuthRequest, res: Response) => {
       filterTabs: [
         { value: "ALL", label: "All Forms" },
         { value: "DRAFT", label: "Draft" },
+        { value: "SUBMITTED", label: "Submitted" },
         { value: "UNDER_REVIEW", label: "Under Review" },
+        { value: "APPROVED", label: "Approved" },
+        { value: "REJECTED", label: "Rejected" },
         { value: "PUBLISHED", label: "Published" },
         { value: "ARCHIVED", label: "Archived" },
       ],

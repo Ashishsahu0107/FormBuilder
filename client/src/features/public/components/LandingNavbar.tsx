@@ -124,7 +124,5 @@ export function LandingNavbar({
           </div>
         )}
       </header>
-
-      {/* 2. Hero Section */}
   );
 }

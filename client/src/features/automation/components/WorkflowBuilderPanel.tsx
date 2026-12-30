@@ -1,43 +1,23 @@
 import { useState, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import {
-  Zap,
-  GitBranch,
-  Mail,
-  Bell,
-  Webhook,
-  UserPlus,
-  CheckCircle,
-  Clock,
-  RefreshCw,
-  Share2,
-  Plus,
-  Play,
-  Trash2,
-  Power,
-  Save,
-  Link2,
-  History,
-} from "lucide-react";
+import { Plus, Play, Trash2, Power, Save, History } from "lucide-react";
 import { automationService } from "../api/automation.service";
 import type {
   WorkflowActionType,
   WorkflowAutomationItem,
-  WorkflowConditionOperator,
   WorkflowEdge,
   WorkflowNode,
-  WorkflowTriggerType,
 } from "../types/automation.types";
 import type { FormField } from "@/features/form-builder/types/schema";
 import { Button } from "@/shared/components/ui/button";
-import { Input } from "@/shared/components/ui/input";
-import { Label } from "@/shared/components/ui/label";
-import { Badge } from "@/shared/components/ui/badge";
-
-import { ACTION_OPTIONS, createDefaultWorkflowDraft } from "./workflowBuilderConstants";
+import {
+  ACTION_OPTIONS,
+  createDefaultWorkflowDraft,
+} from "./workflowBuilderConstants";
 import { WorkflowNodeSettingsPanel } from "./WorkflowNodeSettingsPanel";
 import { WorkflowExecutionLogs } from "./WorkflowExecutionLogs";
+import { WorkflowCanvas } from "./WorkflowCanvas";
 import { WorkflowLeftPalette } from "./WorkflowLeftPalette";
 
 interface WorkflowBuilderPanelProps {
@@ -301,7 +281,11 @@ export function WorkflowBuilderPanel({
             variant={draft.enabled ? "outline" : "default"}
             disabled={saving}
             onClick={() => handleSave(!draft.enabled)}
-            className="h-8 text-xs gap-1"
+            className={`h-8 text-xs gap-1 ${
+              draft.enabled
+                ? "text-amber-700 border-amber-300 hover:bg-amber-50"
+                : "bg-emerald-600 hover:bg-emerald-700 text-white"
+            }`}
           >
             <Power className="w-3.5 h-3.5" />
             {draft.enabled ? "Deactivate" : "Activate"}
@@ -320,9 +304,22 @@ export function WorkflowBuilderPanel({
               type="button"
               size="icon"
               variant="ghost"
+              title="Delete workflow"
               onClick={async () => {
-                await automationService.deleteWorkflow(formId, selectedWorkflowId);
-                queryClient.invalidateQueries({ queryKey: ["workflows", formId] });
+                if (
+                  !window.confirm(
+                    "Delete this workflow permanently? Execution logs will no longer run.",
+                  )
+                ) {
+                  return;
+                }
+                await automationService.deleteWorkflow(
+                  formId,
+                  selectedWorkflowId,
+                );
+                queryClient.invalidateQueries({
+                  queryKey: ["workflows", formId],
+                });
                 handleNewWorkflow();
                 toast.success("Workflow deleted");
               }}
@@ -344,187 +341,60 @@ export function WorkflowBuilderPanel({
             onAddNode={addNode}
           />
 
-          {/* Center Drag-and-Drop Canvas */}
-          <div
-            className="lg:col-span-5 relative min-h-[420px] rounded-xl border border-gray-200 bg-slate-50 overflow-auto"
-            onPointerMove={(e) => {
-              if (!dragRef.current) return;
-              const dx = e.clientX - dragRef.current.startX;
-              const dy = e.clientY - dragRef.current.startY;
-              const targetId = dragRef.current.nodeId;
-              const nextX = Math.max(8, dragRef.current.origX + dx);
-              const nextY = Math.max(8, dragRef.current.origY + dy);
+          <WorkflowCanvas
+            nodes={draft.nodes}
+            edges={draft.edges}
+            selectedNodeId={selectedNodeId}
+            connectingFrom={connectingFrom}
+            dragRef={dragRef}
+            onSelectNode={setSelectedNodeId}
+            onMoveNode={(nodeId, x, y) =>
               setDraft((prev) => ({
                 ...prev,
                 nodes: prev.nodes.map((n) =>
-                  n.id === targetId
-                    ? { ...n, position: { x: nextX, y: nextY } }
-                    : n,
+                  n.id === nodeId ? { ...n, position: { x, y } } : n,
                 ),
-              }));
-            }}
-            onPointerUp={() => {
-              dragRef.current = null;
-            }}
-          >
-            {/* SVG Edges */}
-            <svg className="absolute inset-0 w-full h-full pointer-events-none">
-              {draft.edges.map((edge) => {
-                const src = draft.nodes.find((n) => n.id === edge.source);
-                const tgt = draft.nodes.find((n) => n.id === edge.target);
-                if (!src || !tgt) return null;
-                const x1 = src.position.x + 90;
-                const y1 = src.position.y + 58;
-                const x2 = tgt.position.x + 90;
-                const y2 = tgt.position.y;
-                const stroke =
-                  edge.branch === "true"
-                    ? "#16a34a"
-                    : edge.branch === "false"
-                      ? "#dc2626"
-                      : "#64748b";
-                return (
-                  <g key={edge.id}>
-                    <line
-                      x1={x1}
-                      y1={y1}
-                      x2={x2}
-                      y2={y2}
-                      stroke={stroke}
-                      strokeWidth={2}
-                    />
-                  </g>
-                );
-              })}
-            </svg>
-
-            {draft.nodes.map((node) => {
-              const isSelected = selectedNodeId === node.id;
-              return (
-                <div
-                  key={node.id}
-                  onPointerDown={(e) => {
-                    dragRef.current = {
-                      nodeId: node.id,
-                      startX: e.clientX,
-                      startY: e.clientY,
-                      origX: node.position.x,
-                      origY: node.position.y,
-                    };
-                  }}
-                  onClick={() => {
-                    if (connectingFrom && connectingFrom.nodeId !== node.id) {
-                      const newEdge: WorkflowEdge = {
-                        id: `edge_${Date.now().toString(36)}`,
-                        source: connectingFrom.nodeId,
-                        target: node.id,
-                        branch: connectingFrom.branch,
-                      };
-                      setDraft((prev) => ({
-                        ...prev,
-                        edges: [...prev.edges, newEdge],
-                      }));
-                      setConnectingFrom(null);
-                      return;
-                    }
-                    setSelectedNodeId(node.id);
-                  }}
-                  style={{
-                    left: `${node.position.x}px`,
-                    top: `${node.position.y}px`,
-                  }}
-                  className={`absolute w-44 rounded-xl border bg-white p-2.5 shadow-xs cursor-move select-none ${
-                    isSelected
-                      ? "border-blue-500 ring-2 ring-blue-100"
-                      : "border-gray-200 hover:border-gray-300"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] font-bold uppercase text-blue-600 flex items-center gap-1">
-                      <Zap className="w-3 h-3" /> {node.kind}
-                    </span>
-                    <div className="flex items-center gap-1">
-                      {node.kind === "condition" ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setConnectingFrom({
-                                nodeId: node.id,
-                                branch: "true",
-                              });
-                            }}
-                            title="Connect TRUE branch"
-                            className="text-[9px] px-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200"
-                          >
-                            +T
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setConnectingFrom({
-                                nodeId: node.id,
-                                branch: "false",
-                              });
-                            }}
-                            title="Connect FALSE branch"
-                            className="text-[9px] px-1 rounded bg-red-50 text-red-700 border border-red-200"
-                          >
-                            +F
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setConnectingFrom({
-                              nodeId: node.id,
-                              branch: "default",
-                            });
-                          }}
-                          title="Connect to next node"
-                          className="p-0.5 text-gray-400 hover:text-blue-600"
-                        >
-                          <Link2 className="w-3 h-3" />
-                        </button>
-                      )}
-                      {node.kind !== "trigger" && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            deleteNode(node.id);
-                          }}
-                          className="p-0.5 text-gray-400 hover:text-red-600"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <p className="text-xs font-semibold text-gray-900 truncate mt-1">
-                    {node.label}
-                  </p>
-                </div>
+              }))
+            }
+            onStartConnect={(nodeId, branch) =>
+              setConnectingFrom({ nodeId, branch })
+            }
+            onCompleteConnect={(targetNodeId) => {
+              if (!connectingFrom || connectingFrom.nodeId === targetNodeId) {
+                return;
+              }
+              const exists = draft.edges.some(
+                (e) =>
+                  e.source === connectingFrom.nodeId &&
+                  e.target === targetNodeId &&
+                  (e.branch || "default") === connectingFrom.branch,
               );
-            })}
-
-            {connectingFrom && (
-              <div className="sticky bottom-2 left-2 right-2 mx-2 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-[11px] flex items-center justify-between">
-                <span>Click target node to connect ({connectingFrom.branch})</span>
-                <button
-                  type="button"
-                  onClick={() => setConnectingFrom(null)}
-                  className="underline"
-                >
-                  Cancel
-                </button>
-              </div>
-            )}
-          </div>
+              if (exists) {
+                toast("These steps are already connected");
+                setConnectingFrom(null);
+                return;
+              }
+              const newEdge: WorkflowEdge = {
+                id: `edge_${Date.now().toString(36)}`,
+                source: connectingFrom.nodeId,
+                target: targetNodeId,
+                branch: connectingFrom.branch,
+              };
+              setDraft((prev) => ({
+                ...prev,
+                edges: [...prev.edges, newEdge],
+              }));
+              setConnectingFrom(null);
+            }}
+            onCancelConnect={() => setConnectingFrom(null)}
+            onDeleteNode={deleteNode}
+            onDeleteEdge={(edgeId) =>
+              setDraft((prev) => ({
+                ...prev,
+                edges: prev.edges.filter((e) => e.id !== edgeId),
+              }))
+            }
+          />
 
           <WorkflowNodeSettingsPanel
             selectedNode={selectedNode}

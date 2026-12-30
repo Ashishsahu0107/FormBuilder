@@ -6,7 +6,6 @@ import {
   Eye,
   Save,
   Send,
-  CheckCircle,
   Upload,
   Power,
   PowerOff,
@@ -22,6 +21,7 @@ import {
   ChevronDown,
   FileDown,
   BookmarkPlus,
+  ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { Badge } from "@/shared/components/ui/badge";
@@ -54,6 +54,7 @@ interface BuilderHeaderProps {
   onSaveAsTemplate?: () => void;
   onSave: () => void;
   onOpenSettings: () => void;
+  onOpenApproval?: () => void;
   onWorkflowAction?: (
     action: "submit" | "approve" | "publish" | "activate" | "deactivate",
   ) => void;
@@ -84,16 +85,14 @@ export function BuilderHeader({
   onSaveAsTemplate,
   onSave,
   onOpenSettings,
+  onOpenApproval,
   onWorkflowAction,
 }: BuilderHeaderProps) {
   const [editingTitle, setEditingTitle] = useState(false);
   const [printMenuOpen, setPrintMenuOpen] = useState(false);
-  const { getFormStatusMeta, can } = useUiConfig();
+  const { getFormStatusMeta } = useUiConfig();
 
   const statusMeta = getFormStatusMeta(status);
-  const allowedTransitions = statusMeta.allowedTransitions || [];
-  const canApprove =
-    allowedTransitions.includes("approve") || can("canApproveForm");
 
   return (
     <header className="h-14 bg-white border-b border-gray-200 px-4 flex items-center justify-between gap-4 shrink-0 z-20">
@@ -371,7 +370,20 @@ export function BuilderHeader({
           <span className="hidden sm:inline">Save</span>
         </Button>
 
-        {onWorkflowAction && status === "DRAFT" && (
+        {onOpenApproval && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onOpenApproval}
+            className="gap-1.5"
+            title="Approval & Review Workflow"
+          >
+            <ShieldCheck className="w-4 h-4 text-blue-600" />
+            <span className="hidden lg:inline">Approval</span>
+          </Button>
+        )}
+
+        {onWorkflowAction && (status === "DRAFT" || status === "REJECTED") && (
           <Button
             size="sm"
             onClick={() => onWorkflowAction("submit")}
@@ -379,19 +391,9 @@ export function BuilderHeader({
             className="gap-1.5 bg-blue-600 hover:bg-blue-700 text-white"
           >
             <Send className="w-3.5 h-3.5" />
-            <span className="hidden lg:inline">Submit for Review</span>
-          </Button>
-        )}
-
-        {onWorkflowAction && status === "UNDER_REVIEW" && canApprove && (
-          <Button
-            size="sm"
-            onClick={() => onWorkflowAction("approve")}
-            disabled={isWorkflowLoading}
-            className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
-          >
-            <CheckCircle className="w-3.5 h-3.5" />
-            <span className="hidden lg:inline">Approve</span>
+            <span className="hidden lg:inline">
+              {status === "REJECTED" ? "Resubmit" : "Submit for Approval"}
+            </span>
           </Button>
         )}
 

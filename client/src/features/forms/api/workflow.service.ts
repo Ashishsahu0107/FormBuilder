@@ -15,12 +15,41 @@ export interface PublishingPayload {
   };
 }
 
+export interface FormApprovalEntry {
+  id: string;
+  formId: string;
+  versionId: string;
+  action: string;
+  fromStatus?: string;
+  toStatus?: string;
+  comment?: string;
+  by:
+    | string
+    | {
+        _id?: string;
+        id?: string;
+        name: string;
+        email: string;
+        role: string;
+      };
+  createdAt: string;
+}
+
 export const workflowService = {
-  submitForReview: (formId: string) =>
-    api.post(`/forms/${formId}/submit-review`),
-  approve: (formId: string) => api.post(`/forms/${formId}/approve`),
+  submitForReview: (formId: string, comment?: string) =>
+    api.post(`/forms/${formId}/submit-review`, { comment }),
+  startReview: (formId: string, comment?: string) =>
+    api.post(`/forms/${formId}/start-review`, { comment }),
+  approve: (formId: string, comment?: string) =>
+    api.post(`/forms/${formId}/approve`, { comment }),
   reject: (formId: string, comment: string) =>
     api.post(`/forms/${formId}/reject`, { comment }),
+  addComment: (formId: string, comment: string) =>
+    api.post(`/forms/${formId}/approval-comment`, { comment }),
+  getApprovals: (formId: string) =>
+    api.get<{ success: boolean; data: FormApprovalEntry[] }>(
+      `/forms/${formId}/approvals`,
+    ),
   publish: (formId: string, payload?: PublishingPayload) =>
     api.post(`/forms/${formId}/publish`, payload || {}),
   unpublish: (formId: string) => api.post(`/forms/${formId}/unpublish`),

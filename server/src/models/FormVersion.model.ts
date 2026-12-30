@@ -6,7 +6,13 @@ export interface IFormVersion {
   formId: string;
   versionNumber: number;
   schema: any;
-  status: "DRAFT" | "UNDER_REVIEW" | "APPROVED" | "PUBLISHED";
+  status:
+    | "DRAFT"
+    | "SUBMITTED"
+    | "UNDER_REVIEW"
+    | "APPROVED"
+    | "REJECTED"
+    | "PUBLISHED";
   createdBy: string;
   approvedBy?: string;
   publishedAt?: Date;
@@ -22,7 +28,14 @@ const formVersionSchema = new Schema<IFormVersion>(
     schema: { type: Schema.Types.Mixed, required: true },
     status: {
       type: String,
-      enum: ["DRAFT", "UNDER_REVIEW", "APPROVED", "PUBLISHED"],
+      enum: [
+        "DRAFT",
+        "SUBMITTED",
+        "UNDER_REVIEW",
+        "APPROVED",
+        "REJECTED",
+        "PUBLISHED",
+      ],
       default: "DRAFT",
     },
     createdBy: { type: String, ref: "User", required: true },

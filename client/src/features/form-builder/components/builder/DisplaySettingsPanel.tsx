@@ -14,7 +14,7 @@ import {
 import type {
   FormField,
   LiveDisplaySettings,
-
+  PrintDisplaySettings,
 } from "@/features/form-builder/types/schema";
 
 interface DisplaySettingsPanelProps {
@@ -248,9 +248,11 @@ export function DisplaySettingsPanel({
           )}
         </div>
       ) : (
-        <DisplaySettingsPrintSection print={print} updatePrint={updatePrint} />
-      )}
-        </div>
+        <DisplaySettingsPrintSection
+          field={field}
+          print={print}
+          updatePrint={updatePrint}
+        />
       )}
 
       {/* Instant Field Preview */}

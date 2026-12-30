@@ -2,8 +2,11 @@ export interface DashboardOverview {
   totalForms: number;
   publishedForms: number;
   draftForms: number;
+  submittedForms?: number;
   archivedForms: number;
   underReviewForms: number;
+  approvedForms?: number;
+  rejectedForms?: number;
   totalSubmissions: number;
   totalViews: number;
 }

@@ -8,6 +8,7 @@ import {
   Inbox,
   Palette,
   Share2,
+  ShieldCheck,
   Trash,
 } from "lucide-react";
 
@@ -22,6 +23,7 @@ interface FormRowActionMenuProps {
   onClose: () => void;
   onNavigate: (path: string) => void;
   onApprove: (id: string) => void;
+  onOpenApproval: (form: any) => void;
   onShare: (form: any) => void;
   onDuplicate: (id: string) => void;
   onArchive: (id: string) => void;
@@ -34,6 +36,7 @@ export function FormRowActionMenu({
   onClose,
   onNavigate,
   onApprove,
+  onOpenApproval,
   onShare,
   onDuplicate,
   onArchive,
@@ -93,6 +96,18 @@ export function FormRowActionMenu({
           Design Theme
         </button>
       )}
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          onClose();
+          onOpenApproval(form);
+        }}
+        className="w-full px-3.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
+      >
+        <ShieldCheck className="w-4 h-4 text-blue-600" />
+        Approval &amp; Review
+      </button>
       <button
         type="button"
         role="menuitem"

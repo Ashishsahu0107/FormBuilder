@@ -12,7 +12,12 @@ const router = Router();
 
 function getFormScopeQuery(user: { id: string; role: string }) {
   const query: Record<string, unknown> = { deletedAt: null };
-  if (user.role !== "ADMIN" && user.role !== "SUPER_ADMIN") {
+  if (user.role === "APPROVER") {
+    query.$or = [
+      { createdBy: user.id },
+      { status: { $in: ["SUBMITTED", "UNDER_REVIEW", "APPROVED", "REJECTED"] } },
+    ];
+  } else if (user.role !== "ADMIN" && user.role !== "SUPER_ADMIN") {
     query.createdBy = user.id;
   }
   return query;
@@ -40,11 +45,20 @@ router.get(
             draftForms: {
               $sum: { $cond: [{ $eq: ["$status", "DRAFT"] }, 1, 0] },
             },
+            submittedForms: {
+              $sum: { $cond: [{ $eq: ["$status", "SUBMITTED"] }, 1, 0] },
+            },
             archivedForms: {
               $sum: { $cond: [{ $eq: ["$status", "ARCHIVED"] }, 1, 0] },
             },
             underReviewForms: {
               $sum: { $cond: [{ $eq: ["$status", "UNDER_REVIEW"] }, 1, 0] },
+            },
+            approvedForms: {
+              $sum: { $cond: [{ $eq: ["$status", "APPROVED"] }, 1, 0] },
+            },
+            rejectedForms: {
+              $sum: { $cond: [{ $eq: ["$status", "REJECTED"] }, 1, 0] },
             },
             totalViews: { $sum: { $ifNull: ["$views", 0] } },
             formIds: { $push: "$_id" },
@@ -55,8 +69,11 @@ router.get(
       const totalForms = agg?.totalForms || 0;
       const publishedForms = agg?.publishedForms || 0;
       const draftForms = agg?.draftForms || 0;
+      const submittedForms = agg?.submittedForms || 0;
       const archivedForms = agg?.archivedForms || 0;
       const underReviewForms = agg?.underReviewForms || 0;
+      const approvedForms = agg?.approvedForms || 0;
+      const rejectedForms = agg?.rejectedForms || 0;
       const totalViews = agg?.totalViews || 0;
       const formIds: string[] = (agg?.formIds || []).map(String);
 
@@ -69,8 +86,11 @@ router.get(
         totalForms,
         publishedForms,
         draftForms,
+        submittedForms,
         archivedForms,
         underReviewForms,
+        approvedForms,
+        rejectedForms,
         totalSubmissions,
         totalViews,
       });

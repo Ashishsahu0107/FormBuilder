@@ -102,28 +102,6 @@ export function LandingHeroSection({
             transition={{ duration: 0.55, delay: 0.08 }}
             className="lg:col-span-6 relative"
           >
-            {/* Floating Glass Accent Card (Top Right) */}
-            <motion.div
-              animate={
-                shouldReduceMotion ? undefined : { y: [0, -6, 0] }
-              }
-              transition={{
-                duration: 4.5,
-                repeat: Infinity,
-                ease: "easeInOut",
-              }}
-              className="hidden sm:flex items-center gap-2 px-3 py-2 rounded-2xl bg-white/75 backdrop-blur-xl border border-white/90 shadow-lg absolute -top-4 -right-3 z-20"
-            >
-              <span className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-600 flex items-center justify-center">
-                <FileCheck2 className="w-4 h-4" />
-              </span>
-              <div className="leading-tight">
-                <p className="text-[11px] font-bold text-gray-900">
-                  Vector PDF
-                </p>
-                <p className="text-[10px] text-gray-500">A4 • Blank &amp; Filled</p>
-              </div>
-            </motion.div>
 
             <div className="rounded-3xl border border-white/85 bg-white/55 backdrop-blur-2xl shadow-[0_24px_64px_-16px_rgba(37,99,235,0.18)] overflow-hidden">
               {/* Frosted Glass App Top Bar */}
@@ -387,7 +365,5 @@ export function LandingHeroSection({
           </motion.div>
         </div>
       </section>
-
-      {/* 4. Key Feature Highlights */}
   );
 }

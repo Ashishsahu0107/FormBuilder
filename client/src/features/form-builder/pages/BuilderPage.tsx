@@ -6,6 +6,7 @@ import { formsService } from "@/features/forms/api/forms.service";
 import { workflowService } from "@/features/forms/api/workflow.service";
 import { FormBuilder } from "@/features/form-builder/components/builder/FormBuilder";
 import { FormBuilderSkeleton } from "@/features/form-builder/components/FormBuilderSkeleton";
+import { ApprovalWorkflowModal } from "@/features/forms/components/ApprovalWorkflowModal";
 import {
   useFormQuery,
   formQueryKey,
@@ -19,6 +20,7 @@ export function BuilderPage() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const [isWorkflowLoading, setIsWorkflowLoading] = useState(false);
+  const [approvalOpen, setApprovalOpen] = useState(false);
 
   const { data: form, isLoading: loading, isError } = useFormQuery(id);
 
@@ -124,19 +126,33 @@ export function BuilderPage() {
   }
 
   return (
-    <FormBuilder
-      formId={form.id}
-      formTitle={form.title}
-      formStatus={form.status}
-      initialSchema={schema}
-      formRecord={form}
-      userRole={user?.role}
-      isWorkflowLoading={isWorkflowLoading}
-      onSave={handleSave}
-      onBack={() => navigate("/forms")}
-      onPreview={() => navigate(`/forms/${form.id}/preview`)}
-      onDesign={() => navigate(`/forms/${form.id}/design`)}
-      onWorkflowAction={handleWorkflowAction}
-    />
+    <>
+      <FormBuilder
+        formId={form.id}
+        formTitle={form.title}
+        formStatus={form.status}
+        initialSchema={schema}
+        formRecord={form}
+        userRole={user?.role}
+        isWorkflowLoading={isWorkflowLoading}
+        onSave={handleSave}
+        onBack={() => navigate("/forms")}
+        onPreview={() => navigate(`/forms/${form.id}/preview`)}
+        onDesign={() => navigate(`/forms/${form.id}/design`)}
+        onOpenApproval={() => setApprovalOpen(true)}
+        onWorkflowAction={handleWorkflowAction}
+      />
+      <ApprovalWorkflowModal
+        open={approvalOpen}
+        onOpenChange={setApprovalOpen}
+        formId={form.id}
+        formTitle={form.title}
+        status={form.status}
+        onStatusChanged={async () => {
+          const res = await formsService.getById(form.id);
+          queryClient.setQueryData<Form>(formQueryKey(form.id), res.data.data);
+        }}
+      />
+    </>
   );
 }

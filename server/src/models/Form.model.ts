@@ -76,8 +76,10 @@ export interface IForm {
   printSettings?: Record<string, unknown>;
   status:
     | "DRAFT"
+    | "SUBMITTED"
     | "UNDER_REVIEW"
     | "APPROVED"
+    | "REJECTED"
     | "PUBLISHED"
     | "ACTIVE"
     | "DEACTIVATED"
@@ -195,8 +197,10 @@ const formSchema = new Schema<IForm>(
       type: String,
       enum: [
         "DRAFT",
+        "SUBMITTED",
         "UNDER_REVIEW",
         "APPROVED",
+        "REJECTED",
         "PUBLISHED",
         "ACTIVE",
         "DEACTIVATED",

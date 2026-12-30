@@ -320,7 +320,7 @@ function SortableFieldCard({
       : field.layout?.minHeight
         ? `${field.layout.minHeight}px`
         : undefined,
-    zIndex: liveResize ? 30 : undefined,
+    zIndex: liveResize ? 40 : isSelected ? 20 : undefined,
   };
 
   return (
@@ -335,7 +335,7 @@ function SortableFieldCard({
         }
         onSelect();
       }}
-      className={`group relative rounded-lg border bg-white p-3.5 transition-all cursor-pointer ${
+      className={`group relative rounded-lg border bg-white p-3.5 transition-all cursor-pointer hover:z-20 ${
         isDragging ? "opacity-40 shadow-lg ring-2 ring-blue-400" : ""
       } ${isOver && !isDragging ? "border-t-4 border-t-blue-500" : ""} ${
         isMultiSelected
@@ -354,7 +354,7 @@ function SortableFieldCard({
             onToggleMultiSelect();
           }}
           title="Select for Field Group (or Ctrl/Cmd+Click)"
-          className={`absolute -top-2.5 left-3 w-5 h-5 rounded border flex items-center justify-center z-10 transition-all ${
+          className={`absolute -top-2.5 left-3 w-5 h-5 rounded border flex items-center justify-center z-30 transition-all ${
             isMultiSelected
               ? "bg-indigo-600 border-indigo-600 text-white opacity-100 shadow-xs"
               : "bg-white border-gray-300 text-transparent opacity-0 group-hover:opacity-100 hover:border-indigo-400"
@@ -379,14 +379,14 @@ function SortableFieldCard({
 
       {/* Live Resize Dimension Badge */}
       {liveResize && (
-        <div className="absolute -bottom-7 left-1/2 -translate-x-1/2 z-30 px-2 py-0.5 rounded bg-gray-900 text-white text-[10px] font-medium whitespace-nowrap shadow-md pointer-events-none">
+        <div className="absolute -bottom-7 left-1/2 -translate-x-1/2 z-40 px-2 py-0.5 rounded bg-gray-900 text-white text-[10px] font-medium whitespace-nowrap shadow-md pointer-events-none">
           {liveResize.label}
         </div>
       )}
 
       {/* Top Action Bar on hover/selected */}
       <div
-        className={`absolute -top-3.5 right-4 flex items-center gap-0.5 bg-white border border-gray-200 rounded-md shadow-xs px-1 py-0.5 z-10 transition-opacity ${
+        className={`absolute -top-4 right-4 flex items-center gap-0.5 bg-white border border-gray-200 rounded-md shadow-sm px-1 py-0.5 z-30 transition-opacity ${
           isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100"
         }`}
       >
@@ -610,13 +610,13 @@ function DroppableSection({
       </div>
 
       {/* Free-Positioned Fields Inside Paper Boundaries */}
-      <div className="p-4">
+      <div className="p-4 pt-5">
         <SortableContext
           items={section.fields.map((f) => f.id)}
           strategy={verticalListSortingStrategy}
         >
           {section.fields.length > 0 ? (
-            <div ref={gridRef} className="space-y-3.5 w-full overflow-hidden">
+            <div ref={gridRef} className="space-y-4 w-full overflow-visible">
               {section.fields.map((field, index) => (
                 <div
                   key={field.id}
@@ -681,6 +681,7 @@ interface FormCanvasProps {
   onUpdateSection?: (sectionId: string, updates: Partial<FormSection>) => void;
   onReorderSections?: (sections: FormSection[]) => void;
   onUpdateSettings?: (updates: Partial<FormSettings>) => void;
+  onSelectHeading?: () => void;
 }
 
 const DEFAULT_PAPER_MARGINS = {
@@ -712,6 +713,7 @@ export function FormCanvas({
   onUpdateSection,
   onReorderSections,
   onUpdateSettings,
+  onSelectHeading,
 }: FormCanvasProps) {
   const [confirmDelete, setConfirmDelete] = useState<{
     type: "field" | "section";
@@ -1160,7 +1162,7 @@ export function FormCanvas({
             ))}
 
             <div className="relative z-10 space-y-6">
-              {/* Proper Paper Heading Card */}
+              {/* Proper Paper Heading Card (Strictly Clamped Inside Paper) */}
               {(() => {
                 const hs = schema.settings?.headingSettings;
                 const align = hs?.alignment || "left";
@@ -1176,44 +1178,132 @@ export function FormCanvas({
                     : hs?.spacing === "relaxed"
                       ? "p-7"
                       : "p-5 sm:p-6";
+                const safeWidthPct = Math.max(
+                  30,
+                  Math.min(100, hs?.widthPct ?? 100),
+                );
+                const maxOffsetPct = Math.max(0, 100 - safeWidthPct);
+                const safeOffsetPct = Math.max(
+                  0,
+                  Math.min(maxOffsetPct, hs?.offsetX ?? 0),
+                );
+                const safeFontSize = Math.max(
+                  14,
+                  Math.min(48, hs?.fontSize ?? 22),
+                );
+                const safeRadius = Math.max(
+                  0,
+                  Math.min(24, hs?.borderRadius ?? 12),
+                );
+                const safeLogoSize = Math.max(
+                  24,
+                  Math.min(96, hs?.logoSize ?? 40),
+                );
+                const safeMarginTop = Math.max(
+                  0,
+                  Math.min(60, hs?.marginTop ?? 0),
+                );
+                const safeMarginBottom = Math.max(
+                  0,
+                  Math.min(60, hs?.marginBottom ?? 0),
+                );
+                const borderStyle = hs?.borderStyle || "solid";
+                const borderCls =
+                  borderStyle === "none"
+                    ? "border-transparent"
+                    : borderStyle === "dashed"
+                      ? "border-dashed border-gray-300"
+                      : "border-gray-200/90";
+                const showAccent = hs?.showAccentBar !== false;
+                const accentColor = hs?.accentColor || "#2563eb";
+
                 return (
-                  <div className="bg-white rounded-xl border border-gray-200/90 shadow-xs overflow-hidden">
-                    <div className="h-1.5 bg-gradient-to-r from-blue-600 to-indigo-600" />
-                    <div className={`${padCls} ${alignCls}`}>
-                      {schema.settings?.logoUrl && (
-                        <img
-                          src={schema.settings.logoUrl}
-                          alt="Form logo"
-                          className={`h-10 mb-3 object-contain ${
-                            align === "center"
-                              ? "mx-auto"
-                              : align === "right"
-                                ? "ml-auto"
-                                : ""
-                          }`}
+                  <div
+                    className="w-full max-w-full box-border"
+                    style={{
+                      marginTop: `${safeMarginTop}px`,
+                      marginBottom: `${safeMarginBottom}px`,
+                    }}
+                  >
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectHeading?.();
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          onSelectHeading?.();
+                        }
+                      }}
+                      title="Click to adjust and design paper heading"
+                      className={`group relative border shadow-xs overflow-hidden max-w-full box-border cursor-pointer transition-all hover:ring-2 hover:ring-blue-300 ${borderCls}`}
+                      style={{
+                        width: `${safeWidthPct}%`,
+                        marginLeft: `${safeOffsetPct}%`,
+                        backgroundColor: hs?.backgroundColor || "#ffffff",
+                        borderRadius: `${safeRadius}px`,
+                      }}
+                    >
+                      <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute top-2 right-2 z-10 px-2 py-0.5 rounded bg-gray-900/80 text-white text-[10px] font-medium">
+                        Click to design heading
+                      </span>
+                      {showAccent && (
+                        <div
+                          className="h-1.5 w-full"
+                          style={{
+                            background: hs?.accentColor
+                              ? accentColor
+                              : "linear-gradient(to right, #2563eb, #4f46e5)",
+                          }}
                         />
                       )}
-                      {hs?.organization && (
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-blue-600 mb-1">
-                          {hs.organization}
-                        </p>
-                      )}
-                      <h1
-                        className="font-bold text-gray-900 tracking-tight break-words"
-                        style={{ fontSize: `${hs?.fontSize ?? 22}px` }}
-                      >
-                        {schema.title || "Untitled Form"}
-                      </h1>
-                      {hs?.subtitle && (
-                        <p className="text-xs font-medium text-gray-500 mt-1 break-words">
-                          {hs.subtitle}
-                        </p>
-                      )}
-                      {schema.description && (
-                        <p className="text-sm text-gray-600 mt-1.5 leading-relaxed break-words">
-                          {schema.description}
-                        </p>
-                      )}
+                      <div className={`${padCls} ${alignCls}`}>
+                        {schema.settings?.logoUrl && (
+                          <img
+                            src={schema.settings.logoUrl}
+                            alt="Form logo"
+                            className={`mb-3 object-contain max-w-full ${
+                              align === "center"
+                                ? "mx-auto"
+                                : align === "right"
+                                  ? "ml-auto"
+                                  : ""
+                            }`}
+                            style={{ height: `${safeLogoSize}px` }}
+                          />
+                        )}
+                        {hs?.organization && (
+                          <p
+                            className="text-[11px] font-semibold uppercase tracking-wider mb-1 break-words"
+                            style={{ color: accentColor }}
+                          >
+                            {hs.organization}
+                          </p>
+                        )}
+                        <h1
+                          className="tracking-tight break-words"
+                          style={{
+                            fontSize: `${safeFontSize}px`,
+                            fontWeight: Number(hs?.fontWeight || 700),
+                            color: hs?.textColor || "#111827",
+                          }}
+                        >
+                          {schema.title || "Untitled Form"}
+                        </h1>
+                        {hs?.subtitle && (
+                          <p className="text-xs font-medium text-gray-500 mt-1 break-words">
+                            {hs.subtitle}
+                          </p>
+                        )}
+                        {schema.description && (
+                          <p className="text-sm text-gray-600 mt-1.5 leading-relaxed break-words">
+                            {schema.description}
+                          </p>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );

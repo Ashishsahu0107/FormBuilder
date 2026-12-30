@@ -1,8 +1,8 @@
 import { Badge } from "@/shared/components/ui/badge";
-import type { WorkflowExecutionLog } from "../types/automation.types";
+import type { WorkflowExecutionItem } from "../types/automation.types";
 
 interface WorkflowExecutionLogsProps {
-  executions: WorkflowExecutionLog[];
+  executions: WorkflowExecutionItem[];
 }
 
 export function WorkflowExecutionLogs({

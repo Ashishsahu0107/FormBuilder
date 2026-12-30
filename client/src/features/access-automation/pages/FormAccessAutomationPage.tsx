@@ -1,17 +1,14 @@
 import { useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { QrCode, Wifi, Clock, UserCheck, Printer, Webhook, CalendarClock } from "lucide-react";
 import { DashboardLayout } from "@/features/dashboard/components/DashboardLayout";
 import { formsService } from "@/features/forms/api/forms.service";
 import { Dropdown } from "@/shared/components/ui/dropdown";
+import { Label } from "@/shared/components/ui/label";
 import { QrManagerPanel } from "../components/QrManagerPanel";
 import { OfflineManagerPanel, ExpirySettingsPanel } from "../components/OfflineAndExpiryPanels";
 import { DuplicateSettingsPanel, PrintHistoryPanel } from "../components/DuplicateAndPrintPanels";
 import { WebhooksPanel, ScheduledFormsPanel } from "../components/WebhooksAndSchedulePanels";
-
-  DialogHeader,
-  DialogTitle,
-} from "@/shared/components/ui/dialog";
 
 type TabId =
   | "qr"
@@ -19,6 +16,8 @@ type TabId =
   | "expiry"
   | "duplicate"
   | "print-history"
+  | "webhooks"
+  | "schedules";
 
 export function FormAccessAutomationPage() {
   const queryClient = useQueryClient();
